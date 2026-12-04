@@ -1,6 +1,8 @@
 import express from 'express'
 import { authRouter } from './routes/auth.js'
 import { usersRouter } from './routes/users.js'
+import './config.js'
+const port = Number(process.env.PORT)
 
 const app = express()
 
@@ -13,6 +15,6 @@ app.get('/health', (_req, res) => {
 
 app.use(authRouter)
 
-app.listen(3001, () => {
-  console.log('auth service on http://localhost:3001')
+app.listen(port, () => {
+  console.log(`api on http://localhost:${port}`)
 })

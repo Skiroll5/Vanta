@@ -1,4 +1,5 @@
 import { createContext, useContext, useState, type ReactNode } from 'react'
+import { api, tokenStore } from '@/lib/api'
 
 export type Role = 'admin' | 'viewer'
 export type User = { email: string; role: Role }
@@ -21,19 +22,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(loadUser)
 
   async function login(email: string, password: string) {
-    // FAKE: the real version will POST to the auth service.
-    if (password !== 'password') {
-      throw new Error('Invalid email or password')
-    }
-    const next: User = {
-      email,
-      role: email.startsWith('admin') ? 'admin' : 'viewer',
-    }
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
-    setUser(next)
+    const data = await api<{ token: string; user: User }>('/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    })
+    tokenStore.set(data.token)
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data.user))
+    setUser(data.user)
   }
 
   function logout() {
+    tokenStore.clear()
     localStorage.removeItem(STORAGE_KEY)
     setUser(null)
   }
