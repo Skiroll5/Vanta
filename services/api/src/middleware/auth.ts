@@ -1,8 +1,9 @@
 import type { NextFunction, Request, Response } from 'express'
 import { jwtVerify } from 'jose'
 import { jwtSecret, SESSION_COOKIE } from '../config.js'
+import type { roleEnum } from '../db/schema.js'
 
-export type Role = 'admin' | 'viewer'
+export type Role = (typeof roleEnum.enumValues)[number]
 
 declare global {
   namespace Express {

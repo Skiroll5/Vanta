@@ -8,7 +8,9 @@ await db
   .insert(users)
   .values([
     { email: 'admin@vanta.local', passwordHash, role: 'admin' },
-    { email: 'viewer@vanta.local', passwordHash, role: 'viewer' },
+    { email: 'teacher@vanta.local', passwordHash, role: 'teacher' },
+    { email: 'student1@vanta.local', passwordHash, role: 'student' },
+    { email: 'student2@vanta.local', passwordHash, role: 'student' },
   ])
   .onConflictDoNothing()
 

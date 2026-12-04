@@ -7,7 +7,7 @@ import {
 } from 'react'
 import { api, setUnauthorizedHandler } from '@/lib/api'
 
-export type Role = 'admin' | 'viewer'
+export type Role = 'admin' | 'teacher' | 'student'
 export type User = { email: string; role: Role }
 
 type AuthValue = {
