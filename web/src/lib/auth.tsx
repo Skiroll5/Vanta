@@ -1,5 +1,5 @@
-import { createContext, useContext, useState, type ReactNode } from 'react'
-import { api, tokenStore } from '@/lib/api'
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { api, setUnauthorizedHandler, tokenStore } from '@/lib/api'
 
 export type Role = 'admin' | 'viewer'
 export type User = { email: string; role: Role }
@@ -18,8 +18,21 @@ function loadUser(): User | null {
   return raw ? (JSON.parse(raw) as User) : null
 }
 
+function clearSession() {
+  tokenStore.clear()
+  localStorage.removeItem(STORAGE_KEY)
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(loadUser)
+
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      clearSession()
+      setUser(null)
+    })
+    return () => setUnauthorizedHandler(null)
+  }, [])
 
   async function login(email: string, password: string) {
     const data = await api<{ token: string; user: User }>('/login', {
@@ -32,8 +45,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   function logout() {
-    tokenStore.clear()
-    localStorage.removeItem(STORAGE_KEY)
+    clearSession()
     setUser(null)
   }
 

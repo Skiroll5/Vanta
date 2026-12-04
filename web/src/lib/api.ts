@@ -14,6 +14,12 @@ export class ApiError extends Error {
   }
 }
 
+let unauthorizedHandler: (() => void) | null = null
+
+export function setUnauthorizedHandler(handler: (() => void) | null) {
+  unauthorizedHandler = handler
+}
+
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const token = tokenStore.get()
   const res = await fetch(`/api${path}`, {
@@ -26,6 +32,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   })
 
   const data = await res.json().catch(() => null)
+  if (res.status === 401 && path !== '/login') unauthorizedHandler?.()
   if (!res.ok) throw new ApiError(res.status, data?.error ?? 'Request failed')
   return data as T
 }
