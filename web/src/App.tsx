@@ -1,4 +1,5 @@
 import { Route, Routes } from 'react-router'
+import AppShell from '@/components/AppShell'
 import Layout from '@/components/Layout'
 import ProtectedRoute from '@/components/ProtectedRoute'
 import Home from '@/pages/Home'
@@ -9,7 +10,10 @@ function App() {
     <Routes>
       <Route element={<Layout />}>
         <Route path="/login" element={<Login />} />
-        <Route element={<ProtectedRoute />}>
+      </Route>
+
+      <Route element={<ProtectedRoute />}>
+        <Route element={<AppShell />}>
           <Route path="/" element={<Home />} />
         </Route>
       </Route>
