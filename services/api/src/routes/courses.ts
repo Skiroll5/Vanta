@@ -3,12 +3,31 @@ import { Router } from 'express'
 import { db } from '../db/index.js'
 import { courses, enrollments, users } from '../db/schema.js'
 import { requireAuth, requireRole } from '../middleware/auth.js'
+import { z } from 'zod'
 
 export const coursesRouter = Router()
 
 coursesRouter.use(requireAuth)
 
-const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const isUuid = (value: string) => z.uuid().safeParse(value).success
+
+const enrollBody = z.object({
+    studentId: z.uuid({ error: 'studentId is required' }),
+})
+
+const createCourseBody = z.object({
+    title: z
+        .string({ error: 'Title is required' })
+        .trim()
+        .min(1, 'Title is required')
+        .max(120, 'Title must be at most 120 characters'),
+    description: z
+        .string({ error: 'Description must be text' })
+        .trim()
+        .max(2000, 'Description must be at most 2000 characters')
+        .default(''),
+    teacherId: z.uuid({ error: 'teacherId must be a valid id' }).optional(),
+})
 
 const columns = {
     id: courses.id,
@@ -23,7 +42,7 @@ async function findManageable(
     id: string,
     user: NonNullable<Express.Request['user']>,
 ) {
-    if (!uuidPattern.test(id)) return null
+    if (!isUuid(id)) return null
 
     const [course] = await db
         .select({ id: courses.id, teacherId: courses.teacherId })
@@ -62,19 +81,18 @@ coursesRouter.get('/', async (req, res) => {
 })
 
 coursesRouter.post('/', requireRole('admin', 'teacher'), async (req, res) => {
-    const { title, description = '', teacherId } = req.body ?? {}
-    if (typeof title !== 'string' || !title.trim()) {
-        return res.status(400).json({ error: 'title is required' })
+    const parsed = createCourseBody.safeParse(req.body)
+    if (!parsed.success) {
+        return res.status(400).json({ error: parsed.error.issues[0].message })
     }
-    if (typeof description !== 'string') {
-        return res.status(400).json({ error: 'description must be text' })
-    }
+
+    const { title, description, teacherId } = parsed.data
 
     const user = req.user!
     let ownerId = user.id
 
     if (user.role === 'admin') {
-        if (typeof teacherId !== 'string' || !uuidPattern.test(teacherId)) {
+        if (!teacherId) {
             return res.status(400).json({ error: 'teacherId is required' })
         }
         const [teacher] = await db
@@ -89,7 +107,7 @@ coursesRouter.post('/', requireRole('admin', 'teacher'), async (req, res) => {
 
     const [course] = await db
         .insert(courses)
-        .values({ title: title.trim(), description, teacherId: ownerId })
+        .values({ title, description, teacherId: ownerId })
         .returning()
     res.status(201).json({ course })
 })
@@ -97,7 +115,7 @@ coursesRouter.post('/', requireRole('admin', 'teacher'), async (req, res) => {
 coursesRouter.get('/:id', async (req, res) => {
     const user = req.user!
     const id = req.params.id
-    if (!uuidPattern.test(id)) {
+    if (!isUuid(id)) {
         return res.status(404).json({ error: 'Course not found' })
     }
 
@@ -155,10 +173,11 @@ coursesRouter.post(
         const course = await findManageable(String(req.params.id), req.user!)
         if (!course) return res.status(404).json({ error: 'Course not found' })
 
-        const { studentId } = req.body ?? {}
-        if (typeof studentId !== 'string' || !uuidPattern.test(studentId)) {
-            return res.status(400).json({ error: 'studentId is required' })
+        const parsed = enrollBody.safeParse(req.body)
+        if (!parsed.success) {
+            return res.status(400).json({ error: parsed.error.issues[0].message })
         }
+        const { studentId } = parsed.data
 
         const [student] = await db
             .select({ id: users.id })
@@ -183,12 +202,17 @@ coursesRouter.delete(
         const course = await findManageable(String(req.params.id), req.user!)
         if (!course) return res.status(404).json({ error: 'Course not found' })
 
+        const studentId = String(req.params.studentId)
+        if (!isUuid(studentId)) {
+            return res.status(400).json({ error: 'studentId must be a valid id' })
+        }
+
         await db
             .delete(enrollments)
             .where(
                 and(
                     eq(enrollments.courseId, course.id),
-                    eq(enrollments.studentId, String(req.params.studentId)),
+                    eq(enrollments.studentId, studentId),
                 ),
             )
         res.status(204).end()

@@ -6,6 +6,7 @@ import RoleRoute from '@/components/RoleRoute'
 import Courses from '@/pages/Courses'
 import Home from '@/pages/Home'
 import Login from '@/pages/Login'
+import NewCourse from '@/pages/NewCourse'
 import Users from '@/pages/Users'
 
 function App() {
@@ -19,6 +20,9 @@ function App() {
         <Route element={<AppShell />}>
           <Route path="/" element={<Home />} />
           <Route path="/courses" element={<Courses />} />
+          <Route element={<RoleRoute roles={['admin', 'teacher']} />}>
+            <Route path="/courses/new" element={<NewCourse />} />
+          </Route>
           <Route element={<RoleRoute roles={['admin']} />}>
             <Route path="/users" element={<Users />} />
           </Route>

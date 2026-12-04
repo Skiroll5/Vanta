@@ -6,14 +6,27 @@ import { db } from '../db/index.js'
 import { users } from '../db/schema.js'
 import { jwtSecret, SESSION_COOKIE } from '../config.js'
 import { requireAuth } from '../middleware/auth.js'
+import { z } from 'zod'
 
 export const authRouter = Router()
 
+const loginBody = z.object({
+  email: z
+    .string({ error: 'Email is required' })
+    .trim()
+    .toLowerCase()
+    .min(1, 'Email is required'),
+  password: z
+    .string({ error: 'Password is required' })
+    .min(1, 'Password is required'),
+})
+
 authRouter.post('/login', async (req, res) => {
-  const { email, password } = req.body ?? {}
-  if (typeof email !== 'string' || typeof password !== 'string') {
-    return res.status(400).json({ error: 'email and password are required' })
+  const parsed = loginBody.safeParse(req.body)
+  if (!parsed.success) {
+    return res.status(400).json({ error: parsed.error.issues[0].message })
   }
+  const { email, password } = parsed.data
 
   const [user] = await db.select().from(users).where(eq(users.email, email))
   const valid = user && (await bcrypt.compare(password, user.passwordHash))
