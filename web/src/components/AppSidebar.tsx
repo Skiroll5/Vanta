@@ -48,7 +48,11 @@ export default function AppSidebar() {
                 <SidebarMenuItem key={to}>
                   <SidebarMenuButton
                     render={<Link to={to} />}
-                    isActive={pathname === to}
+                    isActive={
+                      to === '/'
+                        ? pathname === '/'
+                        : pathname === to || pathname.startsWith(`${to}/`)
+                    }
                     tooltip={label}
                   >
                     <Icon />

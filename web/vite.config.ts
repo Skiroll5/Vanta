@@ -8,10 +8,6 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, import.meta.dirname, '')
 
   return {
-    devtools: {
-      // Remove this `apply` property to enable devtools for build as well
-      apply: 'serve',
-    },
     plugins: [react(), tailwindcss()],
     resolve: {
       alias: {
