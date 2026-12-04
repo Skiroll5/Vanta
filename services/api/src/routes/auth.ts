@@ -4,9 +4,8 @@ import { Router } from 'express'
 import { SignJWT } from 'jose'
 import { db } from '../db/index.js'
 import { users } from '../db/schema.js'
-
-if (!process.env.JWT_SECRET) throw new Error('JWT_SECRET is not set')
-const secret = new TextEncoder().encode(process.env.JWT_SECRET)
+import { jwtSecret } from '../config.js'
+import { requireAuth } from '../middleware/auth.js'
 
 export const authRouter = Router()
 
@@ -27,7 +26,11 @@ authRouter.post('/login', async (req, res) => {
     .setSubject(user.id)
     .setIssuedAt()
     .setExpirationTime('1h')
-    .sign(secret)
+    .sign(jwtSecret)
 
   res.json({ token, user: { email: user.email, role: user.role } })
+})
+
+authRouter.get('/me', requireAuth, (req, res) => {
+  res.json({ user: req.user })
 })
