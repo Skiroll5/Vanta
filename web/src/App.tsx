@@ -2,9 +2,9 @@ import { Route, Routes } from 'react-router'
 import AppShell from '@/components/AppShell'
 import Layout from '@/components/Layout'
 import ProtectedRoute from '@/components/ProtectedRoute'
+import RoleRoute from '@/components/RoleRoute'
 import Home from '@/pages/Home'
 import Login from '@/pages/Login'
-import RoleRoute from '@/components/RoleRoute'
 import Users from '@/pages/Users'
 
 function App() {
@@ -14,12 +14,6 @@ function App() {
         <Route path="/login" element={<Login />} />
       </Route>
 
-      <Route element={<ProtectedRoute />}>
-        <Route element={<AppShell />}>
-          <Route path="/" element={<Home />} />
-        </Route>
-      </Route>
-      
       <Route element={<ProtectedRoute />}>
         <Route element={<AppShell />}>
           <Route path="/" element={<Home />} />

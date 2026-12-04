@@ -1,6 +1,6 @@
 import type { NextFunction, Request, Response } from 'express'
 import { jwtVerify } from 'jose'
-import { jwtSecret } from '../config.js'
+import { jwtSecret, SESSION_COOKIE } from '../config.js'
 
 export type Role = 'admin' | 'viewer'
 
@@ -17,13 +17,14 @@ export async function requireAuth(
   res: Response,
   next: NextFunction,
 ) {
-  const header = req.headers.authorization
-  if (!header?.startsWith('Bearer ')) {
-    return res.status(401).json({ error: 'Missing token' })
+
+  const token = req.cookies?.[SESSION_COOKIE]
+  if (!token) {
+    return res.status(401).json({ error: 'Not signed in' })
   }
 
   try {
-    const { payload } = await jwtVerify(header.slice(7), jwtSecret)
+    const { payload } = await jwtVerify(token, jwtSecret)
     req.user = {
       id: payload.sub as string,
       email: payload.email as string,

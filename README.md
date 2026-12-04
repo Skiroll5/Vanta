@@ -2,8 +2,6 @@
 
 A video platform that watermarks every viewer's stream so a leaked copy can be traced back to the account it came from.
 
-> Work in progress. Slice 1 (login, roles, admin users page) is done. Catalog, upload, playback and the watermark worker are next.
-
 ## Stack
 
 | Part | Tech |
@@ -108,10 +106,11 @@ pgAdmin is at http://localhost:5050 (`admin@example.com` / `admin_dev`). To conn
 
 ## How authentication works
 
-1. `POST /login` checks the password against the bcrypt hash in Postgres and returns a signed JWT that lasts one hour.
-2. The web app stores the token and sends it as `Authorization: Bearer <token>` on every request (`web/src/lib/api.ts`).
-3. `requireAuth` verifies the signature and expiry. `requireRole('admin')` checks the role claim. The server is the only real enforcement.
-4. The UI hides what a role may not use (`web/src/config/nav.ts`, `RoleRoute`), which is only a convenience. A 401 response clears the session and returns the user to the login page.
+1. `POST /login` checks the password against the bcrypt hash in Postgres, signs a JWT that lasts one hour, and sets it in an `httpOnly`, `SameSite=Lax` cookie (`vanta_session`). JavaScript on the page can never read it.
+2. The browser sends the cookie on every same-origin request by itself. The Vite proxy keeps the API same-origin during development.
+3. On page load the web app calls `GET /me` to learn whether a session exists (`web/src/lib/auth.tsx`). `POST /logout` clears the cookie.
+4. `requireAuth` verifies the signature and expiry. `requireRole('admin')` checks the role claim. The server is the only real enforcement.
+5. The UI hides what a role may not use (`web/src/config/nav.ts`, `RoleRoute`), which is only a convenience. A 401 response clears the session in the UI and returns the user to the login page.
 
 ## Useful commands
 
@@ -127,6 +126,6 @@ pgAdmin is at http://localhost:5050 (`admin@example.com` / `admin_dev`). To conn
 
 ## Known limits (proof of concept)
 
-- The token is kept in `localStorage`. A production system would use an httpOnly cookie.
+- The session cookie is not marked `Secure` outside production, and there is no CSRF token beyond `SameSite=Lax`.
 - The sidebar layout is desktop-first.
 - There are no automated tests yet.

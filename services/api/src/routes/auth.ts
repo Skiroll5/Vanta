@@ -4,7 +4,7 @@ import { Router } from 'express'
 import { SignJWT } from 'jose'
 import { db } from '../db/index.js'
 import { users } from '../db/schema.js'
-import { jwtSecret } from '../config.js'
+import { jwtSecret, SESSION_COOKIE } from '../config.js'
 import { requireAuth } from '../middleware/auth.js'
 
 export const authRouter = Router()
@@ -28,7 +28,18 @@ authRouter.post('/login', async (req, res) => {
     .setExpirationTime('1h')
     .sign(jwtSecret)
 
-  res.json({ token, user: { email: user.email, role: user.role } })
+  res.cookie(SESSION_COOKIE, token, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    maxAge: 60 * 60 * 1000,
+  })
+  res.json({ user: { email: user.email, role: user.role } })
+})
+
+authRouter.post('/logout', (_req, res) => {
+  res.clearCookie(SESSION_COOKIE)
+  res.status(204).end()
 })
 
 authRouter.get('/me', requireAuth, (req, res) => {
