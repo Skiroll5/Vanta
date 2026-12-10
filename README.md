@@ -78,7 +78,7 @@ The watermark has two layers: an invisible **payload** inside every segment, and
 | Field | Bits | Meaning |
 |---|---|---|
 | position | 4 | segment index `k mod 16`: which bit of the code this segment carries |
-| tag | 4 | which video it is (`int(video_id[:2], 16) mod 16`), so a leak is matched to the right upload |
+| tag | 4 | which video it is (`int(video_id[:2], 16) mod 16`), so a leak is narrowed to the right upload(s) |
 | crc | 3 | CRC-3 (x³+x+1) of position + tag: a damaged read fails it and is dropped |
 | variant | 5 | `00000` in the A copy, `11111` in the B copy, read by majority |
 
@@ -98,16 +98,19 @@ Raising the limit means longer codes: more bits give more words at the same dist
 
 ```
 teacher uploads leak --> API --leaks/<case>.mp4--> S3
-API --forensic.case {case_id, leak_key, tag, roster}--> RabbitMQ --> forensic worker --remote_gen--> Modal `forensic` (T4 GPU)
-Modal: S3 leak --> detect windows (video + audio) --> vote tag --> fit clock --> score every student --> verdict
-worker <-- progress, verdict; publishes case.progress / case.done / case.failed --> API --> cases row
+API --forensic.case {case_id, leak_key}--> RabbitMQ --> forensic worker --remote_gen--> Modal `forensic` (T4 GPU)
+Modal: S3 leak --> detect windows (video + audio) --> vote tag --> fit clock --> evidence {tag, llr, observed, clock}
+worker <-- progress, evidence; publishes case.progress / case.done / case.failed --> API (case_events.py) decides --> cases row
 ```
 
-1. On the course page a teacher (or admin) uploads the leaked recording in the *Leak investigation* card (`POST /courses/<id>/cases`). The API stores it as `leaks/<caseId><ext>` and creates a `cases` row.
-2. The teacher picks which video the leak is from. The **roster is built by the API**: the people with a code in the course (enrolled students, plus teachers or admins in `staff_codes`) who also have a `video_views` row for that video, each with their 16 code bits (`codebook.code_for`), the time they first streamed it, and named as "email (role)". Someone who never requested the segments can't have made the leak, and every extra candidate is one more code the evidence could be confused with. If nobody streamed it the API answers 400. Only the API knows `WATERMARK_SEED`, so the codes travel in the `forensic.case` message with the video's expected tag and nothing else ever needs the seed.
-3. The forensic worker is a bridge like the ingest worker: it calls the Modal function `forensic` and relays `download`, `video`, `audio`, `score` progress as `case.progress`, then publishes `case.done` with the verdict, or `case.failed` on any error (no retry). The API's `api.events` queue is bound to `case.*` as well as `video.*`.
-4. Modal runs detection on a **T4 GPU** (VideoSeal on CPU is far too slow for a 2-minute recording; the GPU costs a few cents per case). It reads the watermark bits in short windows, votes the video tag (if it is not the chosen video's tag the case fails with "this recording is from a different video"), then fits the playback clock (`core/clock.py`: the leak may be trimmed or sped up, so it finds which segment each moment is from) and adds up A/B evidence per code position (`core/attribute.py`).
-5. **Verdict rule:** a person is named (`IDENTIFIED`) only if the best candidate's posterior probability is at least 0.95 and the best and runner-up codes differ in at least 3 code positions that were actually observed in the leak (`K_MIN`), and the best code also matches the hard A/B reading of at least 80% of the observed positions (`MIN_MATCH`, 13 of 16). That last check is absolute: the posterior only compares roster entries with each other, so without it a leak from someone not on the roster (a removed student) would be pinned on whoever fits least badly. Otherwise the result is `INCONCLUSIVE` and only the shortlist is shown: it is better to name nobody than to accuse the wrong student.
+**Modal measures, the API decides.** Modal never sees who is in the course or anyone's secret code: it is a pure detector. The API holds `WATERMARK_SEED`, the enrollments and the viewing records, so it is the one that names a person.
+
+1. On the course page a teacher (or admin) uploads the leaked recording in the *Leak investigation* card (`POST /courses/<id>/cases`, no video to choose). The API stores it as `leaks/<caseId><ext>`, creates a `cases` row (queued) and publishes `forensic.case` with only the case id and the file key. It answers 400 up front if nobody has a `video_views` row for any video of the course.
+2. The forensic worker is a bridge like the ingest worker: it calls the Modal function `forensic(case_id, leak_key)` and relays `download`, `video`, `audio`, `score` progress as `case.progress`.
+3. Modal runs detection on a **T4 GPU** (VideoSeal on CPU is far too slow for a 2-minute recording). It reads the watermark in short windows, votes the video tag, fits the playback clock (`core/clock.py`: the leak may be trimmed or sped up) and adds up A/B evidence per code position (`core/attribute.py`). It returns only measurements: `{tag, llr[16], observed, clock}`. "No watermark found" is a failure.
+4. The worker publishes `case.done` with the evidence (or `case.failed`, no retry). The API's `api.events` queue is bound to `case.*` as well as `video.*`.
+5. On `case.done` the API (`case_events.py`) takes the videos of the course whose tag (`video_tag`) equals the evidence tag, then the people with a code in the course (enrolled students, plus teachers or admins in `staff_codes`) who have a `video_views` row for one of those videos, and scores their codes (`codebook.code_for`). The tag only narrows the shortlist (it has 16 values, so two videos can share one); the codes decide who is named. If no video has that tag, or nobody streamed one, the case ends `INCONCLUSIVE` with a short reason (not failed).
+6. **Verdict rule** (`services/api-py/verdict.py`): a person is named (`IDENTIFIED`) only if the best candidate's posterior probability is at least 0.95 and the best and runner-up codes differ in at least 3 code positions that were actually observed in the leak (`K_MIN`), and the best code also matches the hard A/B reading of at least 80% of the observed positions (`MIN_MATCH`, 13 of 16). That last check is absolute: the posterior only compares candidates with each other, so without it a leak from someone not on the list (a removed student) would be pinned on whoever fits least badly. Otherwise the result is `INCONCLUSIVE` and only the shortlist is shown: it is better to name nobody than to accuse the wrong student. The verdict also stores the matched video titles and when the named person first streamed them.
 
 Run the forensic worker (needs Modal credentials and a deployed `vanta` app, see above):
 

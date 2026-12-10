@@ -1,9 +1,49 @@
 from uuid import UUID
 
-from sqlalchemy import update
+import numpy as np
+from sqlalchemy import func, select, update
 
+from codebook import code_for
 from db import Session
-from models import Case
+from models import Case, Enrollment, StaffCode, User, Video, VideoView
+from routes.videos import video_tag
+from verdict import verdict
+
+
+async def decide(db, course_id, evidence: dict) -> dict:
+    """Modal only measured the leak. The API decides: it holds the seed, enrollments and viewing records.
+
+    The tag narrows the videos (16 values, so two videos can share one); the codes of the people who
+    streamed those videos then say who. No match is an INCONCLUSIVE verdict with a reason, not a failure.
+    """
+    tag = evidence["tag"]
+    videos = [v for v in await db.scalars(select(Video).where(Video.course_id == course_id))
+              if video_tag(v.id) == tag]
+    if not videos:
+        return {"verdict": "INCONCLUSIVE", "reason": f"no video of this course has tag {tag}"}
+
+    # people with a code in this course who streamed one of those videos, and when they first did
+    first = func.min(VideoView.first_seen).label("first_seen")
+    ids = [v.id for v in videos]
+    people = []  # students, then teachers/admins
+    for model, who in ((Enrollment, Enrollment.student_id), (StaffCode, StaffCode.user_id)):
+        rows = await db.execute(
+            select(User.email, User.role, model.code_index, first).join(User, who == User.id)
+            .join(VideoView, VideoView.user_id == User.id)
+            .where(model.course_id == course_id, VideoView.video_id.in_(ids))
+            .group_by(User.email, User.role, model.code_index))
+        people += rows.all()
+    if not people:
+        return {"verdict": "INCONCLUSIVE", "reason": f"nobody streamed a video with tag {tag}"}
+
+    codes = np.array([code_for(course_id, p.code_index) for p in people])
+    names = [f"{p.email} ({p.role})" for p in people]  # the role goes into the name: "a@b.c (teacher)"
+    result = verdict(evidence["llr"], evidence["observed"], codes, names)
+    result["first_seen"] = people[names.index(result["student"])].first_seen.isoformat()
+    result["videos"] = [v.title for v in videos]
+    result["tag"] = tag
+    result["clock"] = evidence["clock"]
+    return result
 
 
 async def handle_case_event(message: dict):
@@ -12,21 +52,23 @@ async def handle_case_event(message: dict):
     Safe to run twice: a case that is already done is left alone.
     """
     kind, data = message["type"], message["data"]
-    if kind == "case.progress":
-        changes = {
-            "status": "processing",
-            "progress_stage": data["stage"],
-            "progress_done": data["done"],
-            "progress_total": data["total"],
-        }
-    elif kind == "case.done":
-        changes = {"status": "done", "verdict": data["verdict"]}
-    elif kind == "case.failed":
-        changes = {"status": "failed", "error": data["error"]}
-    else:
-        return
-
+    case_id = UUID(data["case_id"])
     async with Session() as db:
-        not_done = (Case.id == UUID(data["case_id"])) & (Case.status != "done")
+        if kind == "case.progress":
+            changes = {
+                "status": "processing",
+                "progress_stage": data["stage"],
+                "progress_done": data["done"],
+                "progress_total": data["total"],
+            }
+        elif kind == "case.done":
+            course_id = await db.scalar(select(Case.course_id).where(Case.id == case_id))
+            changes = {"status": "done", "verdict": await decide(db, course_id, data["evidence"])}
+        elif kind == "case.failed":
+            changes = {"status": "failed", "error": data["error"]}
+        else:
+            return
+
+        not_done = (Case.id == case_id) & (Case.status != "done")
         await db.execute(update(Case).where(not_done).values(**changes))
         await db.commit()

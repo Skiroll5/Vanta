@@ -7,7 +7,7 @@ Modal reads the raw video from, and writes the segments to, the S3 bucket (Seawe
                           | calls Embedder.embed_slice (T4 GPU) once per slice
                           +--> S3 hls/<id>/720p/<k>_A.ts, <k>_B.ts, then hls/<id>/manifest.json (last)
 
-`forensic(case_id, leak_key, tag, roster)` reads a leaked recording from S3 and names the student it came from.
+`forensic(case_id, leak_key)` reads a leaked recording from S3 and only MEASURES it: the API decides who leaked.
 """
 import modal
 
@@ -174,18 +174,17 @@ def ingest(video_id: str, raw_key: str, tag: int):
 
 
 @app.function(image=image, gpu="T4", secrets=[s3_secret], timeout=1800)
-def forensic(case_id: str, leak_key: str, tag: int, roster: list[dict]):
-    """Generator: yields progress dicts, then {"stage": "done", "verdict": {...}}.
+def forensic(case_id: str, leak_key: str):
+    """Generator: yields progress dicts, then {"stage": "done", "evidence": {...}}.
 
-    tag = the chosen video's 4-bit tag. roster = [{"email", "code", "first_seen"}]: the people who streamed
-    that video and their 16 code bits (built by the API, the only holder of the secret). One T4 container reads the whole leak: VideoSeal on CPU would take many minutes
-    for a 2-minute recording, on the GPU it is seconds and costs a few cents.
+    A pure detector: it never sees who is in the course or anyone's secret code. It returns what the
+    watermark says (voted video tag, evidence per code position, clock fit); the API, which holds the
+    seed, enrollments and viewing records, decides who leaked. One T4 container reads the whole leak:
+    VideoSeal on CPU would take many minutes for a 2-minute recording, on the GPU it is seconds.
     """
     import collections
     import tempfile
     from pathlib import Path
-
-    import numpy as np
 
     from core import attribute, clock, detect, embed
     from core.config import LOCK_FRACTION, SEGMENT_SEC
@@ -205,20 +204,17 @@ def forensic(case_id: str, leak_key: str, tag: int, roster: list[dict]):
         valid = [w for w in video + audio if w.crc_ok]
         if not valid:
             raise ValueError("no watermark found in this recording")
-        voted = collections.Counter(w.header.tag for w in valid).most_common(1)[0][0]
-        if voted != tag:  # the roster is only people who streamed the chosen video, so another video can't be scored
-            raise ValueError("this recording is from a different video")
+        tag = collections.Counter(w.header.tag for w in valid).most_common(1)[0][0]
         video, audio = ([w for w in ws if w.crc_ok and w.header.tag == tag] for ws in (video, audio))
         # the leak may be sped up or trimmed: find which segment each moment of the leak is from
         fit = clock.fit([w.time for w in video], [w.header.position for w in video], seg=SEGMENT_SEC,
                         min_fraction=LOCK_FRACTION)
         llr_video, seen_video = attribute.evidence(video, fit)
         llr_audio, seen_audio = attribute.evidence(audio, fit)
-        codes = np.array([r["code"] for r in roster])
-        verdict = attribute.verdict(llr_video + llr_audio, seen_video | seen_audio, codes,
-                                    [r["email"] for r in roster])  # students are named by email
-        verdict["tag"] = tag
-        verdict["first_seen"] = {r["email"]: r["first_seen"] for r in roster}[verdict["student"]]  # when they streamed it
-        verdict["clock"] = {"locked": bool(fit.locked), "rate": round(fit.rate, 3), "offset": round(fit.offset, 2),
-                            "matches": int(fit.matches), "windows": int(fit.n)}
-        yield {"stage": "done", "verdict": verdict}
+        yield {"stage": "done", "evidence": {
+            "tag": int(tag),
+            "llr": (llr_video + llr_audio).tolist(),
+            "observed": [int(p) for p in (seen_video | seen_audio).nonzero()[0]],
+            "clock": {"locked": bool(fit.locked), "rate": round(fit.rate, 3), "offset": round(fit.offset, 2),
+                      "matches": int(fit.matches), "windows": int(fit.n)},
+        }}

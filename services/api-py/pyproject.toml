@@ -14,6 +14,7 @@ dependencies = [
   "aio-pika",
   "boto3",
   "python-dotenv",
+  "numpy>=2.5.5",
 ]
 
 [dependency-groups]

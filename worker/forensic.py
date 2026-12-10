@@ -1,6 +1,6 @@
 """Forensic worker: a thin bridge between RabbitMQ and Modal, like ingest.py.
 
-Takes `forensic.case` jobs, has Modal read the leaked recording from S3 and score the roster, and turns what
+Takes `forensic.case` jobs, has Modal read the leaked recording from S3 and measure its watermark, and turns what
 Modal reports into `case.progress` / `case.done` / `case.failed` events for the API.
 """
 import asyncio
@@ -23,12 +23,12 @@ async def handle(message: dict):
         asyncio.run_coroutine_threadsafe(bus.publish("events", "case.progress", data), loop).result()
 
     try:
-        verdict = await asyncio.to_thread(modal_runner.run_forensic, job, progress)  # off the event loop
+        evidence = await asyncio.to_thread(modal_runner.run_forensic, job, progress)  # off the event loop
     except Exception as error:  # any failure: tell the API, so the case never stays on "processing"
         log.exception("forensic failed for %s", case_id)
         await bus.publish("events", "case.failed", {"case_id": case_id, "error": str(error)[:300]})
         return  # returning acks the message: no retry
-    await bus.publish("events", "case.done", {"case_id": case_id, "verdict": verdict})
+    await bus.publish("events", "case.done", {"case_id": case_id, "evidence": evidence})
 
 
 if __name__ == "__main__":

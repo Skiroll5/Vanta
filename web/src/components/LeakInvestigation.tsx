@@ -16,10 +16,12 @@ import { useApi } from '@/lib/useApi'
 
 type Verdict = {
   verdict: 'IDENTIFIED' | 'INCONCLUSIVE'
-  first_seen: string // when that person first streamed the video (ISO)
+  reason?: string // set when the API could not even build a shortlist (no video with that tag, nobody streamed it)
+  videos?: string[] // titles of the course's videos whose tag the leak carries
+  first_seen?: string // when the identified person first streamed one of them (ISO)
   student: string // the person's email and role, e.g. "a@b.c (teacher)"
   posterior: number
-  match: [number, number] // [positions where the best code agrees, positions observed]
+  match?: [number, number] // [positions where the best code agrees, positions observed]
   shortlist: [string, number][] // [email, probability], best first
   tag: number
   clock: { locked: boolean; rate: number; offset: number; matches: number; windows: number }
@@ -31,7 +33,6 @@ type Case = {
   progressStage: string | null
   progressDone: number | null
   progressTotal: number | null
-  videoTitle: string | null // null for cases from before videos were recorded
   verdict: Verdict | null
   error: string | null
   createdAt: string
@@ -46,6 +47,13 @@ function CaseResult({ c }: { c: Case }) {
     return <Badge variant="secondary">{stage}</Badge>
   }
   const v = c.verdict
+  if (v.reason) {
+    return (
+      <div className="text-sm">
+        <Badge variant="outline">Inconclusive</Badge> {v.reason}
+      </div>
+    )
+  }
   const clock = v.clock
   return (
     <div className="flex flex-col gap-1 text-sm">
@@ -54,6 +62,7 @@ function CaseResult({ c }: { c: Case }) {
           <Badge>Identified</Badge>{' '}
           <b>{v.student}</b>{' '}
           ({(v.posterior * 100).toFixed(1)}%)
+          {v.videos && ` · from ${v.videos.join(', ')}`}
           {v.first_seen && ` · streamed ${new Date(v.first_seen).toLocaleString()}`}
         </div>
       ) : (
@@ -81,11 +90,6 @@ function CaseResult({ c }: { c: Case }) {
 export default function LeakInvestigation({ courseId }: { courseId: string }) {
   const { data, error: loadError, reload } = useApi<{ cases: Case[] }>(`/courses/${courseId}/cases`)
   const cases = data?.cases
-  const { data: videoData } = useApi<{ videos: { id: string; title: string; status: string }[] }>(
-    `/courses/${courseId}/videos`,
-  )
-  const readyVideos = videoData?.videos.filter((v) => v.status === 'ready') ?? []
-  const [videoId, setVideoId] = useState('')
   const [file, setFile] = useState<File | null>(null)
   const [busy, setBusy] = useState(false)
   const [uploadError, setUploadError] = useState('')
@@ -100,9 +104,8 @@ export default function LeakInvestigation({ courseId }: { courseId: string }) {
 
   async function open(e: React.SyntheticEvent) {
     e.preventDefault()
-    if (!file || !videoId) return
+    if (!file) return
     const form = new FormData()
-    form.append('video_id', videoId)
     form.append('file', file)
     setBusy(true)
     setUploadError('')
@@ -128,21 +131,6 @@ export default function LeakInvestigation({ courseId }: { courseId: string }) {
       <CardContent className="flex flex-col gap-4">
         <form onSubmit={open} className="flex flex-col gap-3">
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="leak-video">Video it was recorded from</Label>
-            <select
-              id="leak-video"
-              value={videoId}
-              onChange={(e) => setVideoId(e.target.value)}
-              required
-              className="h-9 rounded-md border bg-transparent px-3 text-sm"
-            >
-              <option value="">Choose a video</option>
-              {readyVideos.map((v) => (
-                <option key={v.id} value={v.id}>{v.title}</option>
-              ))}
-            </select>
-          </div>
-          <div className="flex flex-col gap-1.5">
             <Label htmlFor="leak-file">Leaked recording</Label>
             <Input
               id="leak-file"
@@ -153,7 +141,7 @@ export default function LeakInvestigation({ courseId }: { courseId: string }) {
             />
           </div>
           {uploadError && <p className="text-sm text-destructive">{uploadError}</p>}
-          <Button type="submit" className="w-fit" disabled={busy || !file || !videoId}>
+          <Button type="submit" className="w-fit" disabled={busy || !file}>
             <Search />
             {busy ? 'Uploading...' : 'Investigate'}
           </Button>
@@ -161,7 +149,7 @@ export default function LeakInvestigation({ courseId }: { courseId: string }) {
         {loadError && <p className="text-sm text-destructive">{loadError}</p>}
         {cases?.map((c) => (
           <div key={c.id} className="rounded-lg border p-3">
-            <div className="mb-1 text-xs text-muted-foreground">{new Date(c.createdAt).toLocaleString()}{c.videoTitle && ` · ${c.videoTitle}`}</div>
+            <div className="mb-1 text-xs text-muted-foreground">{new Date(c.createdAt).toLocaleString()}</div>
             <CaseResult c={c} />
           </div>
         ))}
