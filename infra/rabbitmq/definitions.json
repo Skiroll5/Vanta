@@ -1,19 +1,60 @@
 {
   "users": [
-    { "name": "vanta", "password": "vanta_dev", "tags": ["administrator"] }
+    {
+      "name": "vanta",
+      "password": "vanta_dev",
+      "tags": [
+        "administrator"
+      ]
+    }
   ],
   "permissions": [
-    { "user": "vanta", "vhost": "/", "configure": ".*", "write": ".*", "read": ".*" }
+    {
+      "user": "vanta",
+      "vhost": "/",
+      "configure": ".*",
+      "write": ".*",
+      "read": ".*"
+    }
   ],
-  "vhosts": [{ "name": "/" }],
+  "vhosts": [
+    {
+      "name": "/"
+    }
+  ],
   "exchanges": [
-    { "name": "commands", "vhost": "/", "type": "direct", "durable": true },
-    { "name": "events", "vhost": "/", "type": "topic", "durable": true },
-    { "name": "dlx", "vhost": "/", "type": "fanout", "durable": true }
+    {
+      "name": "commands",
+      "vhost": "/",
+      "type": "direct",
+      "durable": true
+    },
+    {
+      "name": "events",
+      "vhost": "/",
+      "type": "topic",
+      "durable": true
+    },
+    {
+      "name": "dlx",
+      "vhost": "/",
+      "type": "fanout",
+      "durable": true
+    }
   ],
   "queues": [
     {
       "name": "ingest",
+      "vhost": "/",
+      "durable": true,
+      "arguments": {
+        "x-queue-type": "quorum",
+        "x-delivery-limit": 3,
+        "x-dead-letter-exchange": "dlx"
+      }
+    },
+    {
+      "name": "forensic",
       "vhost": "/",
       "durable": true,
       "arguments": {
@@ -36,7 +77,9 @@
       "name": "dead-letter",
       "vhost": "/",
       "durable": true,
-      "arguments": { "x-queue-type": "classic" }
+      "arguments": {
+        "x-queue-type": "classic"
+      }
     }
   ],
   "bindings": [
@@ -46,6 +89,13 @@
       "destination": "ingest",
       "destination_type": "queue",
       "routing_key": "ingest.video"
+    },
+    {
+      "source": "commands",
+      "vhost": "/",
+      "destination": "forensic",
+      "destination_type": "queue",
+      "routing_key": "forensic.case"
     },
     {
       "source": "events",
@@ -60,6 +110,13 @@
       "destination": "dead-letter",
       "destination_type": "queue",
       "routing_key": ""
+    },
+    {
+      "source": "events",
+      "vhost": "/",
+      "destination": "api.events",
+      "destination_type": "queue",
+      "routing_key": "case.*"
     }
   ]
 }

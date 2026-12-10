@@ -9,6 +9,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 ROLES = ("admin", "teacher", "student")
 VIDEO_STATUSES = ("uploaded", "processing", "ready", "failed")
+CASE_STATUSES = ("queued", "processing", "done", "failed")
 
 
 class Base(DeclarativeBase):
@@ -72,6 +73,23 @@ class Video(Base):
     progress_total: Mapped[int | None] = mapped_column(Integer)
     segments: Mapped[dict | None] = mapped_column(JSONB)
     report: Mapped[dict | None] = mapped_column(JSONB)
+    error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = created_column()
+
+
+class Case(Base):
+    __tablename__ = "cases"
+    id: Mapped[uuid.UUID] = id_column()
+    course_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("courses.id", ondelete="cascade"))
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    leak_key: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(
+        Enum(*CASE_STATUSES, name="case_status", create_type=False), server_default="queued"
+    )
+    progress_stage: Mapped[str | None] = mapped_column(Text)
+    progress_done: Mapped[int | None] = mapped_column(Integer)
+    progress_total: Mapped[int | None] = mapped_column(Integer)
+    verdict: Mapped[dict | None] = mapped_column(JSONB)
     error: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = created_column()
 

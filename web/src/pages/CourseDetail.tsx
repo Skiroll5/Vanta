@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router'
 import CourseVideos from '@/components/CourseVideos'
 import CourseStudents from '@/components/CourseStudents'
 import InviteCodeCard from '@/components/InviteCodeCard'
+import LeakInvestigation from '@/components/LeakInvestigation'
 import PageHeader from '@/components/PageHeader'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/lib/auth'
@@ -61,6 +62,8 @@ export default function CourseDetail() {
             <CourseVideos courseId={course.id} canManage={canManage} />
 
             {canManage && <CourseStudents courseId={course.id} />}
+
+            {canManage && <LeakInvestigation courseId={course.id} />}
           </div>
         </>
       )}

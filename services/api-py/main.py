@@ -9,15 +9,22 @@ from starlette.exceptions import HTTPException
 
 import auth
 from bus import consume
-from routes import courses, playback, users, videos
+from case_events import handle_case_event
+from routes import cases, courses, playback, users, videos
 from video_events import handle_video_event
 
 log = logging.getLogger("api")
 
 
+async def handle_event(message: dict):
+    """api.events carries video.* and case.* events; each handler ignores the kinds that are not its own."""
+    await handle_video_event(message)
+    await handle_case_event(message)
+
+
 async def run_consumer():
     try:
-        await consume("api.events", handle_video_event)
+        await consume("api.events", handle_event)
     except Exception:
         log.exception("RabbitMQ consumer not started")  # the API still works without it
 
@@ -54,4 +61,5 @@ app.include_router(auth.router)
 app.include_router(users.router)
 app.include_router(courses.router, prefix="/courses")
 app.include_router(videos.router, prefix="/courses")
+app.include_router(cases.router, prefix="/courses")
 app.include_router(playback.router)

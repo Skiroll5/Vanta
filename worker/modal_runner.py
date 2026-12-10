@@ -17,3 +17,16 @@ def run(job: dict, progress) -> dict:
     if result is None:
         raise RuntimeError("the Modal job ended without a result")
     return result
+
+
+def run_forensic(job: dict, progress) -> dict:
+    """Same for the Modal function `forensic`; returns the verdict."""
+    verdict = None
+    for update in modal.Function.from_name("vanta", "forensic").remote_gen(job["case_id"], job["leak_key"], job["roster"]):
+        if update["stage"] == "done":
+            verdict = update["verdict"]
+        else:
+            progress(update["stage"], update["done"], update["total"])
+    if verdict is None:
+        raise RuntimeError("the Modal job ended without a verdict")
+    return verdict

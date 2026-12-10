@@ -12,7 +12,7 @@ A video platform that watermarks every viewer's stream so a leaked copy can be t
 | Queue | RabbitMQ (Docker) |
 | Storage | SeaweedFS S3 API (Docker locally, a VPS for the demo) |
 | Worker (`worker/`) | Python (uv), aio-pika; a thin bridge between RabbitMQ and Modal |
-| Modal app (`modal_app/`, `core/`) | Python; downloads the raw video from S3, watermarks it on GPUs, uploads the segments |
+| Modal app (`modal_app/`, `core/`) | Python; watermarks videos on GPUs, and reads watermarks back from leaked recordings |
 
 ## Repository layout
 
@@ -22,7 +22,7 @@ vanta/
 ├── infra/rabbitmq/           definitions.json (exchanges and queues), rabbitmq.conf
 ├── infra/seaweedfs/          s3.json (local dev S3 key and secret)
 ├── infra/vps/                SeaweedFS-only compose file for the VPS (not deployed from here)
-├── modal_app/app.py          the Modal app `vanta` (ingest generator, GPU Embedder)
+├── modal_app/app.py          the Modal app `vanta` (ingest generator, GPU Embedder, forensic)
 ├── core/                     watermark embed / package / quality-gate code that runs on Modal
 ├── web/                      React app
 │   └── src/
@@ -37,7 +37,7 @@ vanta/
 │       ├── lib/              bus.ts (RabbitMQ), storage.ts (S3), videoEvents.ts, parseBody.ts
 │       ├── middleware/       requireAuth, requireRole
 │       └── routes/           auth, users, courses (/courses), videos (/courses/:id/videos)
-└── worker/                   Python bridge (bus.py, modal_runner.py, ingest.py)
+└── worker/                   Python bridge (bus.py, modal_runner.py, ingest.py, forensic.py)
 ```
 
 ## Courses and invitation codes
@@ -64,6 +64,30 @@ worker <-- progress dicts from Modal; publishes video.progress / video.ready / v
 Every user gets the same playlist (`/api/videos/<id>/720p.m3u8`) and the same segment URLs (`/api/media/<id>/720p/<k>.ts`). The API is the gateway: for each segment request it checks the cookie and that the user manages the course or is enrolled, then streams `hls/<id>/720p/<k>_A.ts` or `<k>_B.ts` from S3, depending on bit `k mod 16` of the student's code. The client never learns which variant it got. Because the same URL returns different bytes per student, segments are sent with `Cache-Control: private`. The access check and the code are remembered in memory for 60 s per (user, video), so most segment requests need no database query (a removed student keeps access for up to 60 s).
 
 A student's code comes from `enrollments.code_index`: unique per course, handed out from a per-course counter (`courses.next_code_index`) when the student joins, never reused even after removal, so a course holds at most 128 students (the size of the 16-bit code table, any two codes at least 6 bits apart). The table is shuffled per course with a secret derived from `WATERMARK_SEED` (`services/api-py/codebook.py`), which only the API knows. Teachers and admins get variant A everywhere. With `DEMO_HUD=true` the API also answers `/api/videos/<id>/my-code` and the player shows which variant the current segment is; with it off that route is 404.
+
+## Forensics: a leaked recording to the student it came from
+
+```
+teacher uploads leak --> API --leaks/<case>.mp4--> S3
+API --forensic.case {case_id, leak_key, roster}--> RabbitMQ --> forensic worker --remote_gen--> Modal `forensic` (T4 GPU)
+Modal: S3 leak --> detect windows (video + audio) --> vote tag --> fit clock --> score every student --> verdict
+worker <-- progress, verdict; publishes case.progress / case.done / case.failed --> API --> cases row
+```
+
+1. On the course page a teacher (or admin) uploads the leaked recording in the *Leak investigation* card (`POST /courses/<id>/cases`). The API stores it as `leaks/<caseId><ext>` and creates a `cases` row.
+2. The **roster is built by the API**: the course's enrolled students with their 16 code bits (`codebook.code_for`). Only the API knows `WATERMARK_SEED`, so the codes travel in the `forensic.case` message and nothing else ever needs the seed.
+3. The forensic worker is a bridge like the ingest worker: it calls the Modal function `forensic` and relays `download`, `video`, `audio`, `score` progress as `case.progress`, then publishes `case.done` with the verdict, or `case.failed` on any error (no retry). The API's `api.events` queue is bound to `case.*` as well as `video.*`.
+4. Modal runs detection on a **T4 GPU** (VideoSeal on CPU is far too slow for a 2-minute recording; the GPU costs a few cents per case). It reads the watermark bits in short windows, votes the video tag, then fits the playback clock (`core/clock.py`: the leak may be trimmed or sped up, so it finds which segment each moment is from) and adds up A/B evidence per code position (`core/attribute.py`).
+5. **Verdict rule:** a student is named (`IDENTIFIED`) only if the best student's posterior probability is at least 0.95 and the best and runner-up codes differ in at least 3 code positions that were actually observed in the leak. Otherwise the result is `INCONCLUSIVE` and only the shortlist is shown: it is better to name nobody than to accuse the wrong student.
+
+Run the forensic worker (needs Modal credentials and a deployed `vanta` app, see above):
+
+```powershell
+cd worker
+uv run --env-file .env python forensic.py
+```
+
+On Windows, deploy Modal with UTF-8 forced: `$env:PYTHONUTF8=1; $env:PYTHONIOENCODING="utf-8"; uv run --project worker modal deploy modal_app/app.py`.
 
 ## Prerequisites
 
@@ -217,6 +241,7 @@ pgAdmin is at http://localhost:5050 (`admin@example.com` / `admin_dev`). To conn
 | `web` | `npx tsc -b` | Type-check |
 | `web` | `npm run lint` | Lint |
 | `worker` | `uv run --env-file .env python ingest.py` | Start the ingest worker |
+| `worker` | `uv run --env-file .env python forensic.py` | Start the forensic worker |
 | root | `docker compose down` | Stop the containers (data is kept in volumes) |
 
 ## Known limits (proof of concept)
@@ -226,7 +251,7 @@ pgAdmin is at http://localhost:5050 (`admin@example.com` / `admin_dev`). To conn
 - There are no automated tests yet.
 - Files live in an S3 bucket (SeaweedFS) behind `lib/storage.ts`; there is no reverse proxy in the repo (Caddy for the VPS is described, not configured), and the dev key and secret are in git.
 - The API plays the catalog role; there is no separate catalog service, no realtime/SSE service (the page polls) and no Grafana/Loki logging.
-- Leak forensics (detecting a leaked copy and naming the student) is not built yet.
+- Forensics: any failure marks the case `failed` (no retry); the verdict is only as good as the leak (very short or heavily damaged recordings give `INCONCLUSIVE`).
 - Future work (production version of playback): Caddy `forward_auth` to the API plus a CDN edge in front of the segments, instead of the API streaming every segment itself.
 - Worker: Modal is the only processing backend (no local CPU/torch path). Any processing error marks the video `failed` (no retry); there is no outbox, backoff or cleanup of old files in the bucket.
 - The API, web app and worker have no Dockerfiles; they run directly on the host.
