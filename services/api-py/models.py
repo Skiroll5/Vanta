@@ -1,4 +1,4 @@
-"""The tables. They describe the schema that already exists (same names as the Express API)."""
+"""The tables, mapped to the schema created by the Alembic migrations in alembic/versions/."""
 import re
 import uuid
 from datetime import datetime
@@ -119,7 +119,7 @@ def camel(row) -> dict:
     out = {}
     for key, value in row.items():
         if isinstance(value, datetime):
-            value = value.isoformat(timespec="milliseconds") + "Z"  # stored as UTC, like Express sends
+            value = value.isoformat(timespec="milliseconds") + "Z"  # stored as UTC
         out[re.sub(r"_(\w)", lambda m: m[1].upper(), key)] = value
     return out
 

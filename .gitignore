@@ -17,3 +17,5 @@ Thumbs.db
 # Local dev server logs
 *.log
 
+start.cmd
+*.mp4

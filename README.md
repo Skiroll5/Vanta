@@ -7,7 +7,7 @@ A video platform that watermarks every viewer's stream so a leaked copy can be t
 | Part | Tech |
 |---|---|
 | Frontend (`web/`) | React, TypeScript, Vite, Tailwind CSS, shadcn/ui |
-| API (`services/api/`) | Express, TypeScript, Drizzle ORM, JWT (jose), bcryptjs |
+| API (`services/api-py/`) | Python (uv), FastAPI, async SQLAlchemy + Alembic, JWT (PyJWT), bcrypt, numpy (the verdict) |
 | Database | PostgreSQL 17 (Docker), pgAdmin for browsing it |
 | Queue | RabbitMQ (Docker) |
 | Storage | SeaweedFS S3 API (Docker locally, a VPS for the demo) |
@@ -30,14 +30,15 @@ vanta/
 │       ├── config/nav.ts     sidebar menu and who may see each item
 │       ├── lib/              api.ts (fetch helper), useApi.ts, auth.tsx (session context)
 │       └── pages/            Login, Home, Users, Courses, CourseDetail
-├── services/api/             Express API
-│   ├── drizzle/              generated SQL migrations
-│   └── src/
-│       ├── db/               schema.ts, connection, seed script
-│       ├── lib/              bus.ts (RabbitMQ), storage.ts (S3), videoEvents.ts, parseBody.ts
-│       ├── middleware/       requireAuth, requireRole
-│       └── routes/           auth, users, courses (/courses), videos (/courses/:id/videos)
-└── worker/                   Python bridge (bus.py, modal_runner.py, ingest.py, forensic.py)
+├── services/api-py/          FastAPI API (see its README.md for every file)
+│   ├── alembic/versions/     database migrations
+│   ├── routes/               courses, videos, playback, cases, users
+│   ├── main.py, auth.py      app startup, login and the current_user / require_role checks
+│   ├── models.py, db.py      tables and the database session; seed.py adds the dev users
+│   ├── codebook.py           per-person watermark codes; verdict.py decides who leaked
+│   └── bus.py, storage.py    RabbitMQ and S3; video_events.py, case_events.py apply worker events
+├── worker/                   Python bridge (bus.py, modal_runner.py, ingest.py, forensic.py)
+└── start.cmd                 local only (git-ignored): starts Docker, the API, both workers and the web app
 ```
 
 ## Courses and invitation codes
@@ -123,7 +124,8 @@ On Windows, deploy Modal with UTF-8 forced: `$env:PYTHONUTF8=1; $env:PYTHONIOENC
 
 ## Prerequisites
 
-- Node.js 24 or newer
+- Node.js 24 or newer (web app)
+- [uv](https://docs.astral.sh/uv/) (installs Python and the packages for the API and the worker)
 - Docker Desktop, running
 
 ## First-time setup
@@ -137,28 +139,22 @@ docker compose up -d
 Create the environment files by copying the examples:
 
 ```powershell
-Copy-Item services/api/.env.example services/api/.env
+Copy-Item services/api-py/.env.example services/api-py/.env
 Copy-Item web/.env.example web/.env
 ```
 
-Then edit `services/api/.env`:
+Then edit `services/api-py/.env`:
 
 - `DATABASE_URL=postgres://vanta:vanta_dev@localhost:5432/vanta` (the values from `docker-compose.yml`)
-- `JWT_SECRET=` a long random string. Generate one with:
+- `JWT_SECRET=` and `WATERMARK_SEED=`: two different long random strings. Generate each with:
 
 ```powershell
-node -p "require('node:crypto').randomBytes(32).toString('hex')"
+python -c "import secrets; print(secrets.token_hex(32))"
 ```
 
-Also add to `services/api/.env` (the examples file has them; the values match `docker-compose.yml` and `infra/seaweedfs/s3.json`):
+- `DEMO_HUD=true` if the player should show the current segment's A/B variant (for the demo).
 
-```
-RABBITMQ_URL=amqp://vanta:vanta_dev@localhost:5672/
-S3_ENDPOINT=http://localhost:8333
-S3_ACCESS_KEY=vanta_dev_key
-S3_SECRET_KEY=vanta_dev_secret
-S3_BUCKET=vanta
-```
+The RabbitMQ and S3 values in the example match `docker-compose.yml` and `infra/seaweedfs/s3.json`.
 
 Create the bucket once (SeaweedFS starts empty):
 
@@ -169,10 +165,10 @@ echo "s3.bucket.create -name vanta" | docker compose exec -T seaweedfs weed shel
 Install packages, create the tables and add the dev users:
 
 ```powershell
-cd services/api
-npm install
-npm run db:migrate
-npm run db:seed
+cd services/api-py
+uv sync
+uv run alembic upgrade head
+uv run python seed.py
 ```
 
 ```powershell
@@ -182,7 +178,7 @@ npm install
 
 ## Worker setup (video processing)
 
-Needs [uv](https://docs.astral.sh/uv/). ffmpeg is not needed locally (Modal does the work). The worker needs Modal credentials: run `modal token set` once (writes `~/.modal.toml`) or set `MODAL_TOKEN_ID` and `MODAL_TOKEN_SECRET`.
+ffmpeg is not needed locally (Modal does the work). The worker needs Modal credentials: run `modal token set` once (writes `~/.modal.toml`) or set `MODAL_TOKEN_ID` and `MODAL_TOKEN_SECRET`.
 
 ```powershell
 cd worker
@@ -212,17 +208,17 @@ Modal runs in the cloud, so the bucket must be reachable from the internet. On t
 
 S3 requests are signed (SigV4), so the secret key itself never travels; HTTPS keeps the video data private.
 
-RabbitMQ (management UI http://localhost:15672, login `vanta` / `vanta_dev`) starts with `docker compose up -d`. The queues `ingest`, `api.events` and `dead-letter` are created from `infra/rabbitmq/definitions.json`.
+RabbitMQ (management UI http://localhost:15672, login `vanta` / `vanta_dev`) starts with `docker compose up -d`. The queues `ingest`, `forensic`, `api.events` and `dead-letter` are created from `infra/rabbitmq/definitions.json`.
 
 ## Running it
 
-Three terminals.
+`start.cmd` (local, git-ignored) does all of this in one go: it starts Docker and opens one window per program. By hand it is four terminals:
 
-API (http://localhost:3001):
+API (http://localhost:3001, interactive docs at http://localhost:3001/docs):
 
 ```powershell
-cd services/api
-npm run dev
+cd services/api-py
+uv run uvicorn main:app --reload --port 3001
 ```
 
 Web app (http://localhost:5173):
@@ -232,18 +228,23 @@ cd web
 npm run dev
 ```
 
-Worker:
+Ingest worker and forensic worker (one terminal each; UTF-8 because Modal prints Unicode):
 
 ```powershell
 cd worker
-uv run --env-file .env python ingest.py
+$env:PYTHONUTF8=1; uv run --env-file .env python ingest.py
+```
+
+```powershell
+cd worker
+$env:PYTHONUTF8=1; uv run --env-file .env python forensic.py
 ```
 
 The browser only talks to the web app. Vite forwards anything under `/api` to the API (see `web/vite.config.ts`), so there is no CORS setup.
 
 ## Dev accounts
 
-Created by `npm run db:seed`. Local development only.
+Created by `uv run python seed.py` (in `services/api-py`). Local development only.
 
 | Email | Password | Role |
 |---|---|---|
@@ -259,17 +260,17 @@ pgAdmin is at http://localhost:5050 (`admin@example.com` / `admin_dev`). To conn
 1. `POST /login` checks the password against the bcrypt hash in Postgres, signs a JWT that lasts one hour, and sets it in an `httpOnly`, `SameSite=Lax` cookie (`vanta_session`). JavaScript on the page can never read it.
 2. The browser sends the cookie on every same-origin request by itself. The Vite proxy keeps the API same-origin during development.
 3. On page load the web app calls `GET /me` to learn whether a session exists (`web/src/lib/auth.tsx`). `POST /logout` clears the cookie.
-4. `requireAuth` verifies the signature and expiry. `requireRole('admin')` checks the role claim. The server is the only real enforcement.
+4. `current_user` (`services/api-py/auth.py`) verifies the signature and expiry. `require_role("admin")` checks the role claim. The server is the only real enforcement.
 5. The UI hides what a role may not use (`web/src/config/nav.ts`, `RoleRoute`), which is only a convenience. A 401 response clears the session in the UI and returns the user to the login page.
 
 ## Useful commands
 
 | Where | Command | What it does |
 |---|---|---|
-| `services/api` | `npm run db:generate` | Write a new SQL migration after editing `src/db/schema.ts` |
-| `services/api` | `npm run db:migrate` | Apply pending migrations |
-| `services/api` | `npm run db:seed` | Insert the dev users (safe to run twice) |
-| `services/api` | `npx tsc --noEmit` | Type-check |
+| `services/api-py` | `uv run alembic revision --autogenerate -m "..."` | Write a new migration after editing `models.py` |
+| `services/api-py` | `uv run alembic upgrade head` | Apply pending migrations |
+| `services/api-py` | `uv run python seed.py` | Insert the dev users (safe to run twice) |
+| `services/api-py` | `uv run ruff check .` | Lint |
 | `web` | `npx tsc -b` | Type-check |
 | `web` | `npm run lint` | Lint |
 | `worker` | `uv run --env-file .env python ingest.py` | Start the ingest worker |
@@ -281,7 +282,7 @@ pgAdmin is at http://localhost:5050 (`admin@example.com` / `admin_dev`). To conn
 - The session cookie is not marked `Secure` outside production, and there is no CSRF token beyond `SameSite=Lax`.
 - The sidebar layout is desktop-first.
 - There are no automated tests yet.
-- Files live in an S3 bucket (SeaweedFS) behind `lib/storage.ts`; there is no reverse proxy in the repo (Caddy for the VPS is described, not configured), and the dev key and secret are in git.
+- Files live in an S3 bucket (SeaweedFS) behind `services/api-py/storage.py`; there is no reverse proxy in the repo (Caddy for the VPS is described, not configured), and the dev key and secret are in git.
 - The API plays the catalog role; there is no separate catalog service, no realtime/SSE service (the page polls) and no Grafana/Loki logging.
 - Forensics: any failure marks the case `failed` (no retry); the verdict is only as good as the leak (very short or heavily damaged recordings give `INCONCLUSIVE`).
 - Future work (production version of playback): Caddy `forward_auth` to the API plus a CDN edge in front of the segments, instead of the API streaming every segment itself.

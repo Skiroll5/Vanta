@@ -49,7 +49,7 @@ async def http_error(request: Request, exc: HTTPException):
 @app.exception_handler(RequestValidationError)
 async def validation_error(request: Request, exc: RequestValidationError):
     message = exc.errors()[0]["msg"].removeprefix("Value error, ")
-    return JSONResponse({"error": message}, status_code=400)  # 400 like the Express API, not 422
+    return JSONResponse({"error": message}, status_code=400)  # 400, not FastAPI's default 422
 
 
 @app.get("/health")

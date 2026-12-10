@@ -1,6 +1,6 @@
 """RabbitMQ for the worker: publish() and consume(). Queues are declared in infra/rabbitmq/definitions.json.
 
-Messages are JSON envelopes {id, type, data}, the same shape the API's src/lib/bus.ts uses.
+Messages are JSON envelopes {id, type, data}, the same shape the API's bus.py uses.
 """
 import json
 import logging

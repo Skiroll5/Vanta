@@ -6,7 +6,7 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-JWT_SECRET = os.environ["JWT_SECRET"]  # same secret as the Express API, so both accept the same cookie
+JWT_SECRET = os.environ["JWT_SECRET"]  # signs the session cookie; keep it private
 SESSION_COOKIE = "vanta_session"
 
 # SQLAlchemy needs to be told which driver to use: asyncpg is the async one for Postgres.
