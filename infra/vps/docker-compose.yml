@@ -1,0 +1,32 @@
+# SeaweedFS only: the S3 bucket that the API and Modal share. Runs on the VPS next to
+# the shared edge Caddy (~/edge), which serves it as https://s3.vantaseal.it.
+# S3 is not published: Caddy reaches it as vanta-seaweedfs:8333 over the "edge" network.
+# The filer UI is published on the VPS's localhost only; open it through an SSH tunnel:
+#   ssh -L 8888:127.0.0.1:8888 debian@<vps>   then browse http://localhost:8888
+services:
+  seaweedfs:
+    image: chrislusf/seaweedfs
+    container_name: vanta-seaweedfs # the name sites/vantaseal.caddy proxies to
+    command: server -filer -s3 -s3.config=/etc/seaweedfs/s3.json -dir=/data
+    ports:
+      - "127.0.0.1:8888:8888" # filer UI: localhost only (it has no login), reach it via SSH
+    volumes:
+      - seaweed_data:/data
+      - ./s3.json:/etc/seaweedfs/s3.json:ro # fill in your own key and secret first
+    networks:
+      - edge
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 512M # keep the production sites on this VPS safe
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }
+
+volumes:
+  seaweed_data:
+
+networks:
+  edge:
+    external: true # created by ~/edge/docker-compose.yml

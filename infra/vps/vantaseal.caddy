@@ -1,0 +1,5 @@
+# VANTA storage. Copy to ~/edge/sites/ on the VPS. Caddy gets the certificate itself;
+# reverse_proxy keeps the original Host header, which S3 request signatures depend on.
+s3.vantaseal.it {
+	reverse_proxy vanta-seaweedfs:8333
+}
