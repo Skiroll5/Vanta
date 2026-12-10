@@ -1,0 +1,38 @@
+"""Ingest worker: a thin bridge between RabbitMQ and Modal.
+
+Takes `ingest.video` jobs, has Modal watermark the video (Modal reads and writes the S3 bucket itself)
+and turns what Modal reports into `video.progress` / `video.ready` / `video.failed` events for the API.
+"""
+import asyncio
+import logging
+
+import bus
+import modal_runner
+
+RENDITION = "720p"
+log = logging.getLogger("ingest")
+
+
+async def handle(message: dict):
+    job = message["data"]
+    video_id = job["video_id"]
+    loop = asyncio.get_running_loop()
+
+    def progress(stage: str, done: int = 0, total: int = 0):
+        # called from the worker thread below, so hand the publish over to the event loop
+        data = {"video_id": video_id, "stage": stage, "done": done, "total": total}
+        asyncio.run_coroutine_threadsafe(bus.publish("events", "video.progress", data), loop).result()
+
+    try:
+        result = await asyncio.to_thread(modal_runner.run, job, progress)  # off the event loop
+    except Exception as error:  # any failure: tell the API, so the page never stays on "processing"
+        log.exception("ingest failed for %s", video_id)
+        await bus.publish("events", "video.failed", {"video_id": video_id, "error": str(error)[:300]})
+        return  # returning acks the message: no retry
+    ready = {"video_id": video_id, "rendition": RENDITION, "segments": result["segments"], "report": result["report"]}
+    await bus.publish("events", "video.ready", ready)
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
+    asyncio.run(bus.consume("ingest", handle))

@@ -1,0 +1,9 @@
+[project]
+name = "worker"
+version = "0.1.0"
+requires-python = ">=3.12"
+# The heavy watermarking runs on Modal, so the worker only needs a RabbitMQ client and the Modal client.
+dependencies = ["aio-pika", "modal"]
+
+[tool.uv]
+package = false
