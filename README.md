@@ -65,6 +65,35 @@ Every user gets the same playlist (`/api/videos/<id>/720p.m3u8`) and the same se
 
 A student's code comes from `enrollments.code_index`: unique per course, handed out from a per-course counter (`courses.next_code_index`) when the student joins, never reused even after removal, so a course holds at most 127 people (the 16-bit code table has 128 words, any two at least 6 bits apart; word 0, all variant A, is never handed out). The table is shuffled per course with a secret derived from `WATERMARK_SEED` (`services/api-py/codebook.py`), which only the API knows. Teachers and admins get their own code too: the first time one streams a video of the course, the API takes the next index from the same counter and stores it in `staff_codes`, so every person who ever streamed the course has a distinct code. With `DEMO_HUD=true` the API also answers `/api/videos/<id>/my-code` and the player shows which variant the current segment is; with it off that route is 404.
 
+## Watermark structure
+
+The watermark has two layers: an invisible **payload** inside every segment, and a per-person **code** that decides which variant of each segment a person receives.
+
+**1. Segment payload: 16 bits, inside every frame and the audio** (`core/payload.py`)
+
+```
+| position (4) | tag (4) | crc (3) | variant (5) |
+```
+
+| Field | Bits | Meaning |
+|---|---|---|
+| position | 4 | segment index `k mod 16`: which bit of the code this segment carries |
+| tag | 4 | which video it is (`int(video_id[:2], 16) mod 16`), so a leak is matched to the right upload |
+| crc | 3 | CRC-3 (x³+x+1) of position + tag: a damaged read fails it and is dropped |
+| variant | 5 | `00000` in the A copy, `11111` in the B copy, read by majority |
+
+Every 2 s segment is encoded twice, as A and as B, which differ only in the variant field. VideoSeal carries 256 bits per frame, so the 16 bits are repeated 16 times and the detector averages the copies. AudioSeal carries the same 16 bits in the soundtrack. Because each segment says its own position, the detector does not need the leak to start at the beginning or play at normal speed: it fits a clock to the positions it reads (`core/clock.py`).
+
+**2. Person code: 16 bits, one per segment, repeating every 32 s** (`services/api-py/codebook.py`)
+
+A person's code is 16 bits. Bit `k mod 16` says whether they get segment `k` as A (0) or B (1). With 2 s segments the pattern repeats every 32 s, so a leak of about **32 s or more** shows every bit.
+
+- The code table is a 16-bit lexicode with minimum Hamming distance 6, which gives 128 words. Any two codes differ in at least 6 of the 16 segments.
+- Word 0 (all A) is never handed out, so **a course holds at most 127 people: students plus staff who have streamed it.** Each person gets the next index from `courses.next_code_index`, and an index is never reused.
+- The table is shuffled per course with HMAC-SHA256(`WATERMARK_SEED`, course id), so without the seed nobody can tell which code belongs to whom.
+
+Raising the limit means longer codes: more bits give more words at the same distance, but a leak must then be longer to show every bit.
+
 ## Forensics: a leaked recording to the student it came from
 
 ```
