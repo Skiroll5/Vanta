@@ -41,7 +41,9 @@ async def consume(queue_name: str, handler):
     """
     channel = await _get_channel()
     await channel.set_qos(prefetch_count=1)
-    queue = await channel.get_queue(queue_name, ensure=False)
+    # declare_queue (passive: only checks it exists) registers the queue on the robust channel, so after
+    # a lost connection it is re-declared and this consumer restarted. get_queue(ensure=False) is not.
+    queue = await channel.declare_queue(queue_name, passive=True)
     log.info("consuming %s", queue_name)
     async with queue.iterator() as messages:
         async for message in messages:
