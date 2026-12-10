@@ -24,6 +24,7 @@ export const courses = pgTable('courses', {
   teacherId: uuid('teacher_id')
     .notNull()
     .references(() => users.id, { onDelete: 'restrict' }),
+  inviteCode: text('invite_code').notNull().unique(),
   createdAt: timestamp('created_at').notNull().defaultNow(),
 })
 

@@ -47,7 +47,7 @@ authRouter.post('/login', async (req, res) => {
     secure: process.env.NODE_ENV === 'production',
     maxAge: 60 * 60 * 1000,
   })
-  res.json({ user: { email: user.email, role: user.role } })
+  res.json({ user: { id: user.id, email: user.email, role: user.role } })
 })
 
 authRouter.post('/logout', (_req, res) => {

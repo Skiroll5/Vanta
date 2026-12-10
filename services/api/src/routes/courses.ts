@@ -2,6 +2,7 @@ import { and, eq } from 'drizzle-orm'
 import { Router } from 'express'
 import { db } from '../db/index.js'
 import { courses, enrollments, users } from '../db/schema.js'
+import { generateInviteCode, normalizeInviteCode } from '../lib/inviteCode.js'
 import { requireAuth, requireRole } from '../middleware/auth.js'
 import { z } from 'zod'
 
@@ -11,8 +12,12 @@ coursesRouter.use(requireAuth)
 
 const isUuid = (value: string) => z.uuid().safeParse(value).success
 
-const enrollBody = z.object({
-    studentId: z.uuid({ error: 'studentId is required' }),
+const joinBody = z.object({
+    code: z
+        .string({ error: 'Invitation code is required' })
+        .trim()
+        .min(1, 'Invitation code is required')
+        .max(32, 'Invitation code is too long'),
 })
 
 const createCourseBody = z.object({
@@ -107,9 +112,37 @@ coursesRouter.post('/', requireRole('admin', 'teacher'), async (req, res) => {
 
     const [course] = await db
         .insert(courses)
-        .values({ title, description, teacherId: ownerId })
+        .values({
+            title,
+            description,
+            teacherId: ownerId,
+            inviteCode: generateInviteCode(),
+        })
         .returning()
     res.status(201).json({ course })
+})
+
+// A student joins a course by entering its invitation code.
+coursesRouter.post('/join', requireRole('student'), async (req, res) => {
+    const parsed = joinBody.safeParse(req.body)
+    if (!parsed.success) {
+        return res.status(400).json({ error: parsed.error.issues[0].message })
+    }
+
+    const code = normalizeInviteCode(parsed.data.code)
+    const [course] = await db
+        .select({ id: courses.id, title: courses.title })
+        .from(courses)
+        .where(eq(courses.inviteCode, code))
+    if (!course) {
+        return res.status(404).json({ error: 'Invalid invitation code' })
+    }
+
+    await db
+        .insert(enrollments)
+        .values({ courseId: course.id, studentId: req.user!.id })
+        .onConflictDoNothing()
+    res.json({ course })
 })
 
 coursesRouter.get('/:id', async (req, res) => {
@@ -120,16 +153,21 @@ coursesRouter.get('/:id', async (req, res) => {
     }
 
     const [course] = await db
-        .select(columns)
+        .select({ ...columns, inviteCode: courses.inviteCode })
         .from(courses)
         .innerJoin(users, eq(courses.teacherId, users.id))
         .where(eq(courses.id, id))
 
     let allowed = false
+    let canManage = false
     if (course) {
-        if (user.role === 'admin') allowed = true
-        else if (user.role === 'teacher') allowed = course.teacherId === user.id
-        else {
+        if (user.role === 'admin') {
+            allowed = true
+            canManage = true
+        } else if (user.role === 'teacher') {
+            allowed = course.teacherId === user.id
+            canManage = allowed
+        } else {
             const [row] = await db
                 .select({ id: enrollments.id })
                 .from(enrollments)
@@ -143,8 +181,29 @@ coursesRouter.get('/:id', async (req, res) => {
     if (!course || !allowed) {
         return res.status(404).json({ error: 'Course not found' })
     }
-    res.json({ course })
+
+    // Only the owner or an admin may see the invitation code.
+    if (canManage) return res.json({ course })
+    const { inviteCode: _hidden, ...publicCourse } = course
+    res.json({ course: publicCourse })
 })
+
+// Replaces the invitation code. The old one stops working immediately.
+coursesRouter.post(
+    '/:id/invite-code',
+    requireRole('admin', 'teacher'),
+    async (req, res) => {
+        const course = await findManageable(String(req.params.id), req.user!)
+        if (!course) return res.status(404).json({ error: 'Course not found' })
+
+        const [updated] = await db
+            .update(courses)
+            .set({ inviteCode: generateInviteCode() })
+            .where(eq(courses.id, course.id))
+            .returning({ inviteCode: courses.inviteCode })
+        res.json({ inviteCode: updated.inviteCode })
+    },
+)
 
 coursesRouter.get(
     '/:id/students',
@@ -163,35 +222,6 @@ coursesRouter.get(
             .innerJoin(users, eq(enrollments.studentId, users.id))
             .where(eq(enrollments.courseId, course.id))
         res.json({ students })
-    },
-)
-
-coursesRouter.post(
-    '/:id/enrollments',
-    requireRole('admin', 'teacher'),
-    async (req, res) => {
-        const course = await findManageable(String(req.params.id), req.user!)
-        if (!course) return res.status(404).json({ error: 'Course not found' })
-
-        const parsed = enrollBody.safeParse(req.body)
-        if (!parsed.success) {
-            return res.status(400).json({ error: parsed.error.issues[0].message })
-        }
-        const { studentId } = parsed.data
-
-        const [student] = await db
-            .select({ id: users.id })
-            .from(users)
-            .where(and(eq(users.id, studentId), eq(users.role, 'student')))
-        if (!student) {
-            return res.status(400).json({ error: 'studentId must be a student' })
-        }
-
-        await db
-            .insert(enrollments)
-            .values({ courseId: course.id, studentId: student.id })
-            .onConflictDoNothing()
-        res.status(201).json({ ok: true })
     },
 )
 

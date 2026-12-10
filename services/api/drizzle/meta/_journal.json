@@ -8,6 +8,13 @@
       "when": 1796392640963,
       "tag": "0000_abandoned_tiger_shark",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796395173287,
+      "tag": "0001_exotic_rocket_racer",
+      "breakpoints": true
     }
   ]
 }
