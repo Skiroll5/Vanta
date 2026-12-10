@@ -49,8 +49,9 @@ def verdict(llr, observed, codes: np.ndarray, student_ids, top: int = 10) -> dic
     """Decide. `observed` is a 16-long bool mask (or list of positions); `codes` is (students, 16).
 
     IDENTIFIED only if posterior >= TAU, the best and runner-up codes differ in at least K_MIN observed
-    positions, and the best code agrees with the hard A/B reading in at least MIN_MATCH of the observed
-    positions. Otherwise INCONCLUSIVE, with the shortlist to show the teacher.
+    positions (with a single person on the roster: at least K_MIN positions observed), and the best code
+    agrees with the hard A/B reading in at least MIN_MATCH of the observed positions. Otherwise
+    INCONCLUSIVE, with the shortlist to show the teacher. The roster must not be empty (the API checks).
     """
     mask = np.zeros(codes.shape[1], bool)
     obs = np.asarray(observed)
@@ -62,8 +63,11 @@ def verdict(llr, observed, codes: np.ndarray, student_ids, top: int = 10) -> dic
     scores = (2 * codes - 1) @ np.asarray(llr, float)
     post = posterior(scores)
     order = np.argsort(-post, kind="stable")
-    best, second = int(order[0]), int(order[1])
-    discriminating = np.flatnonzero((codes[best] != codes[second]) & mask)
+    best = int(order[0])
+    if len(order) > 1:  # positions that tell the best code apart from the runner-up
+        discriminating = np.flatnonzero((codes[best] != codes[int(order[1])]) & mask)
+    else:  # only one person on the roster: nobody to compare with, so every observed position is evidence
+        discriminating = np.flatnonzero(mask)
     # Open set: the leaker may not be on the roster (e.g. a removed student). The softmax only ranks roster
     # entries against each other, so also require the best code to fit the evidence on its own.
     hard = (np.asarray(llr, float) > 0).astype(int)

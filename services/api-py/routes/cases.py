@@ -32,13 +32,6 @@ async def open_case(id: str, user: CurrentUser, db: DB, file: Annotated[UploadFi
     if file.size > MAX_SIZE:
         raise HTTPException(413, "File too large")
 
-    case_id = uuid.uuid4()
-    leak_key = await save_leak(case_id, file.file, os.path.splitext(file.filename or "")[1])
-    case = await db.scalar(
-        insert(Case).values(id=case_id, course_id=course.id, created_by=user["id"], leak_key=leak_key)
-        .returning(Case)
-    )
-
     # The roster is everyone with a code in this course: enrolled students and staff who streamed it.
     # Only the API can build it (it holds the watermark seed), so it travels in the message and the
     # worker never needs the seed.
@@ -47,9 +40,18 @@ async def open_case(id: str, user: CurrentUser, db: DB, file: Annotated[UploadFi
     staff = select(User.id, User.email, User.role, StaffCode.code_index) \
         .join(User, StaffCode.user_id == User.id).where(StaffCode.course_id == course.id)
     rows = [*await db.execute(students), *await db.execute(staff)]
+    if not rows:  # checked before saving anything: with nobody to compare, the case can't name anyone
+        raise HTTPException(400, "Nobody in this course has a code yet, so a leak can't be traced")
     # The verdict names people by "email", so the role goes into that text: "a@b.c (teacher)".
     roster = [{"user_id": str(r.id), "email": f"{r.email} ({r.role})",
                "code": code_for(course.id, r.code_index)} for r in rows]
+
+    case_id = uuid.uuid4()
+    leak_key = await save_leak(case_id, file.file, os.path.splitext(file.filename or "")[1])
+    case = await db.scalar(
+        insert(Case).values(id=case_id, course_id=course.id, created_by=user["id"], leak_key=leak_key)
+        .returning(Case)
+    )
     await db.commit()
     job = {"case_id": str(case_id), "leak_key": leak_key, "roster": roster}
     await publish("commands", "forensic.case", job)
