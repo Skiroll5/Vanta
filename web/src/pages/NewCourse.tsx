@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import PageHeader from '@/components/PageHeader'
 import { Button } from '@/components/ui/button'
@@ -6,9 +6,10 @@ import { Card, CardContent, CardFooter } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { api } from '@/lib/api'
+import { api, errorMessage } from '@/lib/api'
 import { useAuth, type Role } from '@/lib/auth'
 import type { Course } from '@/lib/types'
+import { useApi } from '@/lib/useApi'
 
 type UserRow = { id: string; email: string; role: Role }
 
@@ -20,25 +21,18 @@ export default function NewCourse() {
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [teacherId, setTeacherId] = useState('')
-  const [teachers, setTeachers] = useState<UserRow[]>([])
-  const [error, setError] = useState('')
+  const [submitError, setSubmitError] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
   // Only admins pick the teacher, so only they need the list.
-  useEffect(() => {
-    if (!isAdmin) return
-    api<{ users: UserRow[] }>('/users')
-      .then((data) =>
-        setTeachers(data.users.filter((u) => u.role === 'teacher')),
-      )
-      .catch((err) =>
-        setError(err instanceof Error ? err.message : 'Failed to load teachers'),
-      )
-  }, [isAdmin])
+  const usersQuery = useApi<{ users: UserRow[] }>(isAdmin ? '/users' : null)
+  const teachers =
+    usersQuery.data?.users.filter((u) => u.role === 'teacher') ?? []
+  const error = submitError || usersQuery.error
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    setError('')
+    setSubmitError('')
     setSubmitting(true)
     try {
       const data = await api<{ course: Course }>('/courses', {
@@ -51,7 +45,7 @@ export default function NewCourse() {
       })
       navigate(`/courses/${data.course.id}`)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not create course')
+      setSubmitError(errorMessage(err))
       setSubmitting(false)
     }
   }

@@ -1,33 +1,18 @@
-import { useEffect, useState } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import { Link, useParams } from 'react-router'
 import CourseStudents from '@/components/CourseStudents'
 import InviteCodeCard from '@/components/InviteCodeCard'
 import PageHeader from '@/components/PageHeader'
 import { Button } from '@/components/ui/button'
-import { api, ApiError } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
 import type { Course } from '@/lib/types'
+import { useApi } from '@/lib/useApi'
 
 export default function CourseDetail() {
   const { id } = useParams()
   const { user } = useAuth()
-  const [course, setCourse] = useState<Course | null>(null)
-  const [error, setError] = useState('')
-
-  useEffect(() => {
-    api<{ course: Course }>(`/courses/${id}`)
-      .then((data) => setCourse(data.course))
-      .catch((err) =>
-        setError(
-          err instanceof ApiError && err.status === 404
-            ? 'Course not found.'
-            : err instanceof Error
-              ? err.message
-              : 'Failed to load course',
-        ),
-      )
-  }, [id])
+  const { data, error, reload } = useApi<{ course: Course }>(`/courses/${id}`)
+  const course = data?.course
 
   // The server enforces this too; here it only decides what to show.
   const canManage =
@@ -68,7 +53,7 @@ export default function CourseDetail() {
               <InviteCodeCard
                 courseId={course.id}
                 code={course.inviteCode}
-                onChange={(inviteCode) => setCourse({ ...course, inviteCode })}
+                onRegenerated={reload}
               />
             )}
 

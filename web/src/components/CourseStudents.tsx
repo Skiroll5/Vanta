@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useState } from 'react'
 import { X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -16,38 +16,28 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import { api } from '@/lib/api'
+import { api, errorMessage } from '@/lib/api'
+import { useApi } from '@/lib/useApi'
 
 type Student = { id: string; email: string; enrolledAt: string }
 
 export default function CourseStudents({ courseId }: { courseId: string }) {
-  const [students, setStudents] = useState<Student[] | null>(null)
-  const [error, setError] = useState('')
-
-  const load = useCallback(async () => {
-    try {
-      const data = await api<{ students: Student[] }>(
-        `/courses/${courseId}/students`,
-      )
-      setStudents(data.students)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load students')
-    }
-  }, [courseId])
-
-  useEffect(() => {
-    load()
-  }, [load])
+  const { data, error: loadError, reload } = useApi<{ students: Student[] }>(
+    `/courses/${courseId}/students`,
+  )
+  const students = data?.students
+  const [removeError, setRemoveError] = useState('')
+  const error = removeError || loadError
 
   async function remove(studentId: string) {
-    setError('')
+    setRemoveError('')
     try {
       await api(`/courses/${courseId}/enrollments/${studentId}`, {
         method: 'DELETE',
       })
-      await load()
+      reload()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not remove student')
+      setRemoveError(errorMessage(err))
     }
   }
 

@@ -8,7 +8,7 @@ import {
   CardTitle,
 } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { api } from '@/lib/api'
+import { api, errorMessage } from '@/lib/api'
 
 export default function JoinCourse({ onJoined }: { onJoined: () => void }) {
   const [code, setCode] = useState('')
@@ -30,7 +30,7 @@ export default function JoinCourse({ onJoined }: { onJoined: () => void }) {
       setCode('')
       onJoined()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not join course')
+      setError(errorMessage(err))
     } finally {
       setBusy(false)
     }

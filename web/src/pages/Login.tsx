@@ -11,6 +11,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useNavigate } from 'react-router'
+import { errorMessage } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
 
 export default function Login() {
@@ -27,7 +28,7 @@ export default function Login() {
             await login(email, password)
             navigate('/', { replace: true })
         } catch (err) {
-            setError(err instanceof Error ? err.message : 'Login failed')
+            setError(errorMessage(err))
         }
     }
 

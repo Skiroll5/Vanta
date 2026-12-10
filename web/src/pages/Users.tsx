@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react'
 import PageHeader from '@/components/PageHeader'
 import { Badge } from '@/components/ui/badge'
 import {
@@ -9,22 +8,14 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import { api } from '@/lib/api'
 import type { Role } from '@/lib/auth'
+import { useApi } from '@/lib/useApi'
 
 type UserRow = { id: string; email: string; role: Role; createdAt: string }
 
 export default function Users() {
-  const [rows, setRows] = useState<UserRow[] | null>(null)
-  const [error, setError] = useState('')
-
-  useEffect(() => {
-    api<{ users: UserRow[] }>('/users')
-      .then((data) => setRows(data.users))
-      .catch((err) =>
-        setError(err instanceof Error ? err.message : 'Failed to load users'),
-      )
-  }, [])
+  const { data, error } = useApi<{ users: UserRow[] }>('/users')
+  const rows = data?.users
 
   return (
     <>

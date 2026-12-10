@@ -1,17 +1,14 @@
-const TOKEN_KEY = 'vanta_token'
-
-export const tokenStore = {
-  get: () => localStorage.getItem(TOKEN_KEY),
-  set: (token: string) => localStorage.setItem(TOKEN_KEY, token),
-  clear: () => localStorage.removeItem(TOKEN_KEY),
-}
-
 export class ApiError extends Error {
   status: number
   constructor(status: number, message: string) {
     super(message)
     this.status = status
   }
+}
+
+// The text to show for a failed request.
+export function errorMessage(err: unknown) {
+  return err instanceof Error ? err.message : 'Something went wrong'
 }
 
 let unauthorizedHandler: (() => void) | null = null

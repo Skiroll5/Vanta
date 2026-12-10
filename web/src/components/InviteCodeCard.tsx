@@ -8,7 +8,7 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
-import { api } from '@/lib/api'
+import { api, errorMessage } from '@/lib/api'
 
 function format(code: string) {
   return `${code.slice(0, 4)}-${code.slice(4)}`
@@ -17,11 +17,11 @@ function format(code: string) {
 export default function InviteCodeCard({
   courseId,
   code,
-  onChange,
+  onRegenerated,
 }: {
   courseId: string
   code: string
-  onChange: (code: string) => void
+  onRegenerated: () => void
 }) {
   const [copied, setCopied] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -44,13 +44,10 @@ export default function InviteCodeCard({
     setBusy(true)
     setError('')
     try {
-      const data = await api<{ inviteCode: string }>(
-        `/courses/${courseId}/invite-code`,
-        { method: 'POST' },
-      )
-      onChange(data.inviteCode)
+      await api(`/courses/${courseId}/invite-code`, { method: 'POST' })
+      onRegenerated()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not regenerate code')
+      setError(errorMessage(err))
     } finally {
       setBusy(false)
     }
