@@ -8,13 +8,14 @@ import time
 from fastapi import APIRouter, Depends, HTTPException, Response
 from fastapi.responses import StreamingResponse
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from auth import CurrentUser, current_user
-from codebook import STAFF_CODE, code_for, variant
+from codebook import code_for, variant
 from config import DEMO_HUD
 from db import DB
-from models import Course, Enrollment, Video
-from routes.courses import NOT_FOUND, can_manage, to_uuid
+from models import Course, Enrollment, StaffCode, Video
+from routes.courses import NOT_FOUND, can_manage, take_code_index, to_uuid
 from storage import stream
 
 router = APIRouter(dependencies=[Depends(current_user)])
@@ -40,13 +41,24 @@ async def get_access(db, user, video_id: str) -> tuple[list, list]:
     if not row or row.status != "ready":
         raise NOT_FOUND
     if can_manage(user, row.teacher_id):
-        code = STAFF_CODE
-    else:  # an enrolled student; the enrollment's code_index picks the code
+        # Staff get their own code the first time they stream the course: only someone who streamed
+        # it can have leaked a copy, so this keeps the roster small.
+        index = await db.scalar(select(StaffCode.code_index).where(
+            StaffCode.course_id == row.id, StaffCode.user_id == user["id"]))
+        if index is None:
+            new = await take_code_index(db, row.id)
+            # Two first requests at once: the second insert does nothing and re-reads the winner's row.
+            await db.execute(pg_insert(StaffCode).values(course_id=row.id, user_id=user["id"], code_index=new)
+                             .on_conflict_do_nothing(index_elements=["course_id", "user_id"]))
+            await db.commit()
+            index = await db.scalar(select(StaffCode.code_index).where(
+                StaffCode.course_id == row.id, StaffCode.user_id == user["id"]))
+    else:  # an enrolled student
         index = await db.scalar(select(Enrollment.code_index).where(
             Enrollment.course_id == row.id, Enrollment.student_id == user["id"]))
         if index is None:
             raise NOT_FOUND
-        code = code_for(row.id, index)
+    code = code_for(row.id, index)
     allowed[(user["id"], video_id)] = (time.monotonic() + CACHE_SECONDS, row.segments, code)
     return row.segments, code
 

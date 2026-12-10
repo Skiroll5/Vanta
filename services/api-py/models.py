@@ -59,6 +59,17 @@ class Enrollment(Base):
     code_index: Mapped[int] = mapped_column(Integer)  # which watermark code (see codebook.py); never reused
 
 
+class StaffCode(Base):
+    """A teacher's or admin's watermark code in a course, given when they first stream one of its videos."""
+    __tablename__ = "staff_codes"
+    __table_args__ = (UniqueConstraint("course_id", "code_index"),)
+    course_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("courses.id", ondelete="cascade"), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="cascade"), primary_key=True)
+    code_index: Mapped[int] = mapped_column(Integer)  # from the same counter as enrollments.code_index
+
+
 class Video(Base):
     __tablename__ = "videos"
     id: Mapped[uuid.UUID] = id_column()

@@ -16,7 +16,7 @@ import { useApi } from '@/lib/useApi'
 
 type Verdict = {
   verdict: 'IDENTIFIED' | 'INCONCLUSIVE'
-  student: string // the student's email
+  student: string // the person's email and role, e.g. "a@b.c (teacher)"
   posterior: number
   match: [number, number] // [positions where the best code agrees, positions observed]
   shortlist: [string, number][] // [email, probability], best first
@@ -50,11 +50,7 @@ function CaseResult({ c }: { c: Case }) {
       {v.verdict === 'IDENTIFIED' ? (
         <div>
           <Badge>Identified</Badge>{' '}
-          {v.student.startsWith('course staff') ? (
-            <b>Leaked from a staff account (teacher or admin)</b>
-          ) : (
-            <b>{v.student}</b>
-          )}{' '}
+          <b>{v.student}</b>{' '}
           ({(v.posterior * 100).toFixed(1)}%)
         </div>
       ) : (
@@ -117,7 +113,7 @@ export default function LeakInvestigation({ courseId }: { courseId: string }) {
       <CardHeader>
         <CardTitle>Leak investigation</CardTitle>
         <CardDescription>
-          Upload a leaked recording to find which student's stream it came from. This takes a few minutes.
+          Upload a leaked recording to find which person's stream it came from. This takes a few minutes.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">

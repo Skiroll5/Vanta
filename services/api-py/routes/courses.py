@@ -6,7 +6,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth import CurrentUser, current_user, require_role
-from codebook import STUDENT_CODES
+from codebook import CODES_PER_COURSE
 from db import DB
 from invite_code import generate_invite_code, normalize_invite_code
 from models import Course, Enrollment, User, camel
@@ -44,6 +44,19 @@ async def is_enrolled(db: AsyncSession, course_id: UUID, student_id: UUID) -> bo
         )
     )
     return row is not None
+
+
+async def take_code_index(db: AsyncSession, course_id: UUID) -> int:
+    """The next free code_index of the course, or 400 if all are taken. One UPDATE takes it, so two
+    simultaneous requests can't get the same one, and the counter only goes up: an index is never reused."""
+    index = await db.scalar(
+        update(Course).where(Course.id == course_id, Course.next_code_index < CODES_PER_COURSE)
+        .values(next_code_index=Course.next_code_index + 1)
+        .returning(Course.next_code_index - 1)
+    )
+    if index is None:
+        raise HTTPException(400, "This course is full")
+    return index
 
 
 async def find_manageable(db: AsyncSession, id: str, user: dict):
@@ -103,15 +116,7 @@ async def join_course(body: JoinBody, user: CurrentUser, db: DB):
 
     # Joining twice is not an error: the student keeps the code_index they already have.
     if not await is_enrolled(db, course.id, user["id"]):
-        # One UPDATE takes the next index, so two simultaneous joins can't get the same one, and the
-        # counter only goes up: an index is never reused, even after its student is removed.
-        index = await db.scalar(
-            update(Course).where(Course.id == course.id, Course.next_code_index < STUDENT_CODES)
-            .values(next_code_index=Course.next_code_index + 1)
-            .returning(Course.next_code_index - 1)
-        )
-        if index is None:
-            raise HTTPException(400, "This course is full")
+        index = await take_code_index(db, course.id)
         await db.execute(
             pg_insert(Enrollment).values(course_id=course.id, student_id=user["id"], code_index=index)
             .on_conflict_do_nothing()

@@ -1,9 +1,9 @@
-"""Student codes: 16 bits each, any two codes differ in at least 6 positions.
+"""Watermark codes: 16 bits each, any two codes differ in at least 6 positions.
 
 Built as a lexicode: walk all 16-bit words in order and keep a word if it is far enough from every
-kept word (128 words). Word 0 (all A) is reserved for staff, so students get the other 127.
-Deterministic, so the forensic step rebuilds the identical table. Each course shuffles the student
-table with a secret permutation (seeded from WATERMARK_SEED and the course id), so without the seed
+kept word (128 words). Word 0 (all A) is never handed out, so a course holds 127 people (students and
+staff together). Deterministic, so the forensic step rebuilds the identical table. Each course shuffles
+the table with a secret permutation (seeded from WATERMARK_SEED and the course id), so without the seed
 nobody can work out which code a student has. Only this API holds the seed.
 """
 import hashlib
@@ -28,21 +28,20 @@ def lexicode() -> list[int]:
 
 @cache
 def course_codes(course_id) -> list[int]:
-    """The lexicode without the staff word, shuffled for this course; a student's code_index picks a row."""
+    """The lexicode without word 0, shuffled for this course; a person's code_index picks a row."""
     key = hmac.new(WATERMARK_SEED.encode(), str(course_id).encode(), hashlib.sha256).digest()
-    words = lexicode()[1:]  # skip word 0: no student may ever get the staff stream
+    words = lexicode()[1:]  # skip word 0 (all A): nobody gets the unmarked-looking stream
     random.Random(int.from_bytes(key, "big")).shuffle(words)
     return words
 
 
 def code_for(course_id, code_index: int) -> list[int]:
-    """The 16 code bits (first bit = most significant) of the student with this index in the course."""
+    """The 16 code bits (first bit = most significant) of the person with this index in the course."""
     word = course_codes(course_id)[code_index]
     return [(word >> (CODE_LEN - 1 - b)) & 1 for b in range(CODE_LEN)]
 
 
-STAFF_CODE = [0] * CODE_LEN  # word 0 of the lexicode: teachers and admins always get variant A
-STUDENT_CODES = len(lexicode()) - 1  # codes available per course (127)
+CODES_PER_COURSE = len(lexicode()) - 1  # 127 people per course, students and staff together
 
 
 def variant(code: list[int], k: int) -> str:
