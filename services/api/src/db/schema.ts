@@ -1,4 +1,6 @@
 import {
+  integer,
+  jsonb,
   pgEnum,
   pgTable,
   text,
@@ -42,3 +44,27 @@ export const enrollments = pgTable(
   },
   (table) => [unique().on(table.courseId, table.studentId)],
 )
+
+export const videoStatusEnum = pgEnum('video_status', [
+  'uploaded',
+  'processing',
+  'ready',
+  'failed',
+])
+
+export const videos = pgTable('videos', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  courseId: uuid('course_id')
+    .notNull()
+    .references(() => courses.id, { onDelete: 'cascade' }),
+  title: text('title').notNull(),
+  status: videoStatusEnum('status').notNull().default('uploaded'),
+  rawKey: text('raw_key').notNull(),
+  progressStage: text('progress_stage'),
+  progressDone: integer('progress_done'),
+  progressTotal: integer('progress_total'),
+  segments: jsonb('segments'),
+  report: jsonb('report'),
+  error: text('error'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+})

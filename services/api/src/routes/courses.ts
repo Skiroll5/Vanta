@@ -11,7 +11,7 @@ export const coursesRouter = Router()
 
 coursesRouter.use(requireAuth)
 
-const isUuid = (value: string) => z.uuid().safeParse(value).success
+export const isUuid = (value: string) => z.uuid().safeParse(value).success
 
 const joinBody = z.object({
     code: z
@@ -54,7 +54,7 @@ function canManage(user: User, teacherId: string) {
     )
 }
 
-async function isEnrolled(courseId: string, studentId: string) {
+export async function isEnrolled(courseId: string, studentId: string) {
     const [row] = await db
         .select({ id: enrollments.id })
         .from(enrollments)
@@ -68,7 +68,7 @@ async function isEnrolled(courseId: string, studentId: string) {
 }
 
 // The course, if it exists and this user may manage it.
-async function findManageable(id: string, user: User) {
+export async function findManageable(id: string, user: User) {
     if (!isUuid(id)) return null
 
     const [course] = await db

@@ -1,5 +1,6 @@
 import { ArrowLeft } from 'lucide-react'
 import { Link, useParams } from 'react-router'
+import CourseVideos from '@/components/CourseVideos'
 import CourseStudents from '@/components/CourseStudents'
 import InviteCodeCard from '@/components/InviteCodeCard'
 import PageHeader from '@/components/PageHeader'
@@ -56,6 +57,8 @@ export default function CourseDetail() {
                 onRegenerated={reload}
               />
             )}
+
+            <CourseVideos courseId={course.id} canManage={canManage} />
 
             {canManage && <CourseStudents courseId={course.id} />}
           </div>
