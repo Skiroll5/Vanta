@@ -14,7 +14,7 @@ from auth import CurrentUser, current_user
 from codebook import code_for, variant
 from config import DEMO_HUD
 from db import DB
-from models import Course, Enrollment, StaffCode, Video
+from models import Course, Enrollment, StaffCode, Video, VideoView
 from routes.courses import NOT_FOUND, can_manage, take_code_index, to_uuid
 from storage import stream
 
@@ -58,6 +58,10 @@ async def get_access(db, user, video_id: str) -> tuple[list, list]:
             Enrollment.course_id == row.id, Enrollment.student_id == user["id"]))
         if index is None:
             raise NOT_FOUND
+    # Remember who streamed this video: only they can be the source of a leak (see cases.py). The cache
+    # means this runs about once a minute per viewer, not per segment; first_seen keeps the first time.
+    await db.execute(pg_insert(VideoView).values(video_id=vid, user_id=user["id"]).on_conflict_do_nothing())
+    await db.commit()
     code = code_for(row.id, index)
     allowed[(user["id"], video_id)] = (time.monotonic() + CACHE_SECONDS, row.segments, code)
     return row.segments, code

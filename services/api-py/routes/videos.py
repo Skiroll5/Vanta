@@ -22,6 +22,11 @@ PUBLIC = ("id", "title", "status", "progress_stage", "progress_done", "progress_
           "error", "created_at")
 
 
+def video_tag(video_id) -> int:
+    """4 bits of the video id, embedded in every segment's watermark so a leak can be matched to its video."""
+    return int(str(video_id)[:2], 16) % 16
+
+
 def public(video) -> dict:
     return camel({name: getattr(video, name) for name in PUBLIC})
 
@@ -53,10 +58,8 @@ async def upload_video(
     )
     await db.commit()
 
-    # tag: 4 bits of the video id, embedded in the watermark
-    tag = int(str(video_id)[:2], 16) % 16
     await publish("commands", "ingest.video", {
-        "video_id": str(video_id), "raw_key": raw_key, "tag": tag, "user_id": str(user["id"]),
+        "video_id": str(video_id), "raw_key": raw_key, "tag": video_tag(video_id), "user_id": str(user["id"]),
     })
     return {"video": public(video)}
 

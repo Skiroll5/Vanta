@@ -22,7 +22,8 @@ def run(job: dict, progress) -> dict:
 def run_forensic(job: dict, progress) -> dict:
     """Same for the Modal function `forensic`; returns the verdict."""
     verdict = None
-    for update in modal.Function.from_name("vanta", "forensic").remote_gen(job["case_id"], job["leak_key"], job["roster"]):
+    for update in modal.Function.from_name("vanta", "forensic").remote_gen(
+            job["case_id"], job["leak_key"], job["tag"], job["roster"]):
         if update["stage"] == "done":
             verdict = update["verdict"]
         else:

@@ -88,11 +88,20 @@ class Video(Base):
     created_at: Mapped[datetime] = created_column()
 
 
+class VideoView(Base):
+    """A person who has streamed a video, and when they first did."""
+    __tablename__ = "video_views"
+    video_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("videos.id", ondelete="cascade"), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="cascade"), primary_key=True)
+    first_seen: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
 class Case(Base):
     __tablename__ = "cases"
     id: Mapped[uuid.UUID] = id_column()
     course_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("courses.id", ondelete="cascade"))
     created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    video_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("videos.id"))  # null for old cases
     leak_key: Mapped[str] = mapped_column(Text)
     status: Mapped[str] = mapped_column(
         Enum(*CASE_STATUSES, name="case_status", create_type=False), server_default="queued"
