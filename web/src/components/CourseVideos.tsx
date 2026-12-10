@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Upload } from 'lucide-react'
+import { Play, Upload } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -21,6 +21,7 @@ import {
 } from '@/components/ui/table'
 import { api, errorMessage } from '@/lib/api'
 import { useApi } from '@/lib/useApi'
+import VideoPlayer from '@/components/VideoPlayer'
 
 type Video = {
   id: string
@@ -61,6 +62,7 @@ export default function CourseVideos({
   const [file, setFile] = useState<File | null>(null)
   const [busy, setBusy] = useState(false)
   const [uploadError, setUploadError] = useState('')
+  const [watching, setWatching] = useState<Video | null>(null)
 
   // Poll only while the worker may still change something.
   const working = videos?.some(
@@ -154,6 +156,7 @@ export default function CourseVideos({
                   <TableRow>
                     <TableHead>Title</TableHead>
                     <TableHead>Status</TableHead>
+                    <TableHead className="w-10" />
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -168,6 +171,18 @@ export default function CourseVideos({
                           </span>
                         )}
                       </TableCell>
+                      <TableCell>
+                        {v.status === 'ready' && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setWatching(v)}
+                          >
+                            <Play />
+                            Watch
+                          </Button>
+                        )}
+                      </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
@@ -176,6 +191,17 @@ export default function CourseVideos({
           )}
         </CardContent>
       </Card>
+
+      {watching && (
+        <Card>
+          <CardHeader>
+            <CardTitle>{watching.title}</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <VideoPlayer key={watching.id} videoId={watching.id} />
+          </CardContent>
+        </Card>
+      )}
     </>
   )
 }

@@ -6,6 +6,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth import CurrentUser, current_user, require_role
+from codebook import lexicode
 from db import DB
 from invite_code import generate_invite_code, normalize_invite_code
 from models import Course, Enrollment, User, camel
@@ -100,11 +101,22 @@ async def join_course(body: JoinBody, user: CurrentUser, db: DB):
     if not course:
         raise HTTPException(404, "Invalid invitation code")
 
-    # Joining twice is not an error: the unique (course, student) pair is simply kept once.
-    await db.execute(
-        pg_insert(Enrollment).values(course_id=course.id, student_id=user["id"]).on_conflict_do_nothing()
-    )
-    await db.commit()
+    # Joining twice is not an error: the student keeps the code_index they already have.
+    if not await is_enrolled(db, course.id, user["id"]):
+        # One UPDATE takes the next index, so two simultaneous joins can't get the same one, and the
+        # counter only goes up: an index is never reused, even after its student is removed.
+        index = await db.scalar(
+            update(Course).where(Course.id == course.id, Course.next_code_index < len(lexicode()))
+            .values(next_code_index=Course.next_code_index + 1)
+            .returning(Course.next_code_index - 1)
+        )
+        if index is None:
+            raise HTTPException(400, "This course is full")
+        await db.execute(
+            pg_insert(Enrollment).values(course_id=course.id, student_id=user["id"], code_index=index)
+            .on_conflict_do_nothing()
+        )
+        await db.commit()
     return {"course": {"id": course.id, "title": course.title}}
 
 

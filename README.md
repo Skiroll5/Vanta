@@ -57,7 +57,13 @@ worker <-- progress dicts from Modal; publishes video.progress / video.ready / v
 2. The worker is only a bridge: it calls the Modal function `ingest` and turns every progress update (`probe`, `download`, `embed i/N`, `package`, `upload i/N`) into a `video.progress` event.
 3. Modal downloads the raw video from S3, uses its Volume `vanta-jobs` only as scratch space shared between the CPU and GPU containers, uploads the segments to S3 and writes `hls/<id>/manifest.json` last. If a job is redelivered and the manifest already exists, Modal returns it without redoing the work.
 4. Any error in the worker (Modal not deployed, quality gate failed, ...) becomes `video.failed` with the message, so the page shows `failed` instead of `processing` forever.
-5. The API consumes the events and updates the `videos` row; the web page polls every 2 s. Students see only `ready` videos (there is no player yet).
+5. The API consumes the events and updates the `videos` row; the web page polls every 2 s. Students see only `ready` videos.
+
+## Playback
+
+Every user gets the same playlist (`/api/videos/<id>/720p.m3u8`) and the same segment URLs (`/api/media/<id>/720p/<k>.ts`). The API is the gateway: for each segment request it checks the cookie and that the user manages the course or is enrolled, then streams `hls/<id>/720p/<k>_A.ts` or `<k>_B.ts` from S3, depending on bit `k mod 16` of the student's code. The client never learns which variant it got. Because the same URL returns different bytes per student, segments are sent with `Cache-Control: private`. The access check and the code are remembered in memory for 60 s per (user, video), so most segment requests need no database query (a removed student keeps access for up to 60 s).
+
+A student's code comes from `enrollments.code_index`: unique per course, handed out from a per-course counter (`courses.next_code_index`) when the student joins, never reused even after removal, so a course holds at most 128 students (the size of the 16-bit code table, any two codes at least 6 bits apart). The table is shuffled per course with a secret derived from `WATERMARK_SEED` (`services/api-py/codebook.py`), which only the API knows. Teachers and admins get variant A everywhere. With `DEMO_HUD=true` the API also answers `/api/videos/<id>/my-code` and the player shows which variant the current segment is; with it off that route is 404.
 
 ## Prerequisites
 
@@ -220,6 +226,7 @@ pgAdmin is at http://localhost:5050 (`admin@example.com` / `admin_dev`). To conn
 - There are no automated tests yet.
 - Files live in an S3 bucket (SeaweedFS) behind `lib/storage.ts`; there is no reverse proxy in the repo (Caddy for the VPS is described, not configured), and the dev key and secret are in git.
 - The API plays the catalog role; there is no separate catalog service, no realtime/SSE service (the page polls) and no Grafana/Loki logging.
-- Playback (HLS player with per-student A/B segment choice) and leak forensics are not built yet.
+- Leak forensics (detecting a leaked copy and naming the student) is not built yet.
+- Future work (production version of playback): Caddy `forward_auth` to the API plus a CDN edge in front of the segments, instead of the API streaming every segment itself.
 - Worker: Modal is the only processing backend (no local CPU/torch path). Any processing error marks the video `failed` (no retry); there is no outbox, backoff or cleanup of old files in the bucket.
 - The API, web app and worker have no Dockerfiles; they run directly on the host.

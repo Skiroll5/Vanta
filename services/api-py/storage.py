@@ -22,3 +22,12 @@ async def save_raw(video_id, fileobj, ext) -> str:
     # boto3 is blocking, so it runs in a thread to keep the server responsive.
     await asyncio.to_thread(s3.upload_fileobj, fileobj, S3_BUCKET, key)
     return key
+
+
+def stream(key):
+    """Opens a file in the bucket: (chunk iterator, size). Raises KeyError if the file does not exist."""
+    try:
+        obj = s3.get_object(Bucket=S3_BUCKET, Key=key)
+    except s3.exceptions.NoSuchKey:
+        raise KeyError(key) from None
+    return obj["Body"].iter_chunks(64 * 1024), obj["ContentLength"]

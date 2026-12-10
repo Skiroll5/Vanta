@@ -9,7 +9,7 @@ from starlette.exceptions import HTTPException
 
 import auth
 from bus import consume
-from routes import courses, users, videos
+from routes import courses, playback, users, videos
 from video_events import handle_video_event
 
 log = logging.getLogger("api")
@@ -54,3 +54,4 @@ app.include_router(auth.router)
 app.include_router(users.router)
 app.include_router(courses.router, prefix="/courses")
 app.include_router(videos.router, prefix="/courses")
+app.include_router(playback.router)

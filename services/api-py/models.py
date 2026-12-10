@@ -42,15 +42,20 @@ class Course(Base):
     teacher_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="restrict"))
     created_at: Mapped[datetime] = created_column()
     invite_code: Mapped[str] = mapped_column(Text, unique=True)
+    next_code_index: Mapped[int] = mapped_column(Integer, server_default="0")  # next free watermark code
 
 
 class Enrollment(Base):
     __tablename__ = "enrollments"
-    __table_args__ = (UniqueConstraint("course_id", "student_id"),)
+    __table_args__ = (
+        UniqueConstraint("course_id", "student_id"),
+        UniqueConstraint("course_id", "code_index"),
+    )
     id: Mapped[uuid.UUID] = id_column()
     course_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("courses.id", ondelete="cascade"))
     student_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="cascade"))
     enrolled_at: Mapped[datetime] = created_column("enrolled_at")
+    code_index: Mapped[int] = mapped_column(Integer)  # which watermark code (see codebook.py); never reused
 
 
 class Video(Base):
