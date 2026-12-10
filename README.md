@@ -1,4 +1,4 @@
-﻿# Vanta
+# Vanta
 
 A video platform that watermarks every viewer's stream so a leaked copy can be traced back to the account it came from.
 
@@ -9,26 +9,55 @@ A video platform that watermarks every viewer's stream so a leaked copy can be t
 | Frontend (`web/`) | React, TypeScript, Vite, Tailwind CSS, shadcn/ui |
 | API (`services/api/`) | Express, TypeScript, Drizzle ORM, JWT (jose), bcryptjs |
 | Database | PostgreSQL 17 (Docker), pgAdmin for browsing it |
-| Planned | RabbitMQ and a Python worker for watermarking |
+| Queue | RabbitMQ (Docker) |
+| Storage | SeaweedFS S3 API (Docker locally, a VPS for the demo) |
+| Worker (`worker/`) | Python (uv), aio-pika; a thin bridge between RabbitMQ and Modal |
+| Modal app (`modal_app/`, `core/`) | Python; downloads the raw video from S3, watermarks it on GPUs, uploads the segments |
 
 ## Repository layout
 
 ```
 vanta/
-├── docker-compose.yml        Postgres and pgAdmin
+├── docker-compose.yml        Postgres, pgAdmin, RabbitMQ, SeaweedFS
+├── infra/rabbitmq/           definitions.json (exchanges and queues), rabbitmq.conf
+├── infra/seaweedfs/          s3.json (local dev S3 key and secret)
+├── infra/vps/                SeaweedFS-only compose file for the VPS (not deployed from here)
+├── modal_app/app.py          the Modal app `vanta` (ingest generator, GPU Embedder)
+├── core/                     watermark embed / package / quality-gate code that runs on Modal
 ├── web/                      React app
 │   └── src/
-│       ├── components/       AppShell, Sidebar, route guards, ui/ (shadcn)
+│       ├── components/       AppShell, Sidebar, route guards, course cards, ui/ (shadcn)
 │       ├── config/nav.ts     sidebar menu and who may see each item
-│       ├── lib/              api.ts (fetch helper), auth.tsx (session context)
-│       └── pages/            Login, Home, Users
-└── services/api/             Express API
-    ├── drizzle/              generated SQL migrations
-    └── src/
-        ├── db/               schema.ts, connection, seed script
-        ├── middleware/       requireAuth, requireRole
-        └── routes/           auth (/login, /me), users (/users)
+│       ├── lib/              api.ts (fetch helper), useApi.ts, auth.tsx (session context)
+│       └── pages/            Login, Home, Users, Courses, CourseDetail
+├── services/api/             Express API
+│   ├── drizzle/              generated SQL migrations
+│   └── src/
+│       ├── db/               schema.ts, connection, seed script
+│       ├── lib/              bus.ts (RabbitMQ), storage.ts (S3), videoEvents.ts, parseBody.ts
+│       ├── middleware/       requireAuth, requireRole
+│       └── routes/           auth, users, courses (/courses), videos (/courses/:id/videos)
+└── worker/                   Python bridge (bus.py, modal_runner.py, ingest.py)
 ```
+
+## Courses and invitation codes
+
+A teacher creates a course; it gets a random invitation code (shown on the course page, can be regenerated). A student enters the code on the Courses page to join. Teachers see only their own courses, students only the ones they joined, admins all of them.
+
+## Video upload pipeline
+
+```
+API --raw/<id>.mp4--> S3 bucket
+API --ingest.video--> RabbitMQ --> worker --remote_gen(video_id, raw_key, tag)--> Modal
+Modal: S3 raw --> probe, embed on GPU, package, quality gate --> S3 hls/<id>/720p/<k>_A.ts, <k>_B.ts, manifest.json
+worker <-- progress dicts from Modal; publishes video.progress / video.ready / video.failed --> API --> videos row
+```
+
+1. A teacher (or admin) uploads a video on the course page. The API streams it into the S3 bucket as `raw/<videoId><ext>` (deleting its temp file) and publishes `ingest.video`.
+2. The worker is only a bridge: it calls the Modal function `ingest` and turns every progress update (`probe`, `download`, `embed i/N`, `package`, `upload i/N`) into a `video.progress` event.
+3. Modal downloads the raw video from S3, uses its Volume `vanta-jobs` only as scratch space shared between the CPU and GPU containers, uploads the segments to S3 and writes `hls/<id>/manifest.json` last. If a job is redelivered and the manifest already exists, Modal returns it without redoing the work.
+4. Any error in the worker (Modal not deployed, quality gate failed, ...) becomes `video.failed` with the message, so the page shows `failed` instead of `processing` forever.
+5. The API consumes the events and updates the `videos` row; the web page polls every 2 s. Students see only `ready` videos (there is no player yet).
 
 ## Prerequisites
 
@@ -59,7 +88,23 @@ Then edit `services/api/.env`:
 node -p "require('node:crypto').randomBytes(32).toString('hex')"
 ```
 
-Install packages, create the tables and add two dev users:
+Also add to `services/api/.env` (the examples file has them; the values match `docker-compose.yml` and `infra/seaweedfs/s3.json`):
+
+```
+RABBITMQ_URL=amqp://vanta:vanta_dev@localhost:5672/
+S3_ENDPOINT=http://localhost:8333
+S3_ACCESS_KEY=vanta_dev_key
+S3_SECRET_KEY=vanta_dev_secret
+S3_BUCKET=vanta
+```
+
+Create the bucket once (SeaweedFS starts empty):
+
+```powershell
+echo "s3.bucket.create -name vanta" | docker compose exec -T seaweedfs weed shell
+```
+
+Install packages, create the tables and add the dev users:
 
 ```powershell
 cd services/api
@@ -73,9 +118,43 @@ cd ../../web
 npm install
 ```
 
+## Worker setup (video processing)
+
+Needs [uv](https://docs.astral.sh/uv/). ffmpeg is not needed locally (Modal does the work). The worker needs Modal credentials: run `modal token set` once (writes `~/.modal.toml`) or set `MODAL_TOKEN_ID` and `MODAL_TOKEN_SECRET`.
+
+```powershell
+cd worker
+Copy-Item .env.example .env
+uv sync
+```
+
+### Modal app (once, and after every change to `modal_app/` or `core/`)
+
+Modal must reach the bucket over the internet, so `S3_ENDPOINT` here is the VPS address (see below), not `localhost`. Create the secret (replace the values), then deploy from the repo root:
+
+```powershell
+modal secret create vanta-s3 S3_ENDPOINT=https://s3.vantaseal.it S3_ACCESS_KEY=... S3_SECRET_KEY=... S3_BUCKET=vanta
+modal deploy modal_app/app.py
+```
+
+The API and the bucket the worker's jobs use must be the same bucket, so for the demo set the API's `S3_*` variables to the same VPS endpoint and key.
+
+### SeaweedFS on the VPS
+
+Modal runs in the cloud, so the bucket must be reachable from the internet. On the VPS, SeaweedFS runs next to the shared edge Caddy (`~/edge`), which serves it at `https://s3.vantaseal.it`. S3 is not published: Caddy reaches it as `vanta-seaweedfs:8333` over the `edge` Docker network. The filer UI is published on the VPS's localhost only (it has no login): `ssh -L 8888:127.0.0.1:8888 debian@<vps>`, then http://localhost:8888. Files: `infra/vps/`.
+
+1. DNS: an `A` record `s3` pointing to the VPS (no Cloudflare proxy, so Caddy can get the certificate).
+2. Copy `infra/vps/` to the VPS (`~/vanta-storage`). In `s3.json` replace `CHANGE_ME_KEY` / `CHANGE_ME_SECRET` with your own random values (`openssl rand -hex 20`). Keep the real values only on the VPS.
+3. `docker compose up -d`, then create the bucket: `echo "s3.bucket.create -name vanta" | docker compose exec -T seaweedfs weed shell`.
+4. `cp vantaseal.caddy ~/edge/sites/`, then in `~/edge`: `docker compose exec caddy caddy validate --config /etc/caddy/Caddyfile` and, if valid, `docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile`. A bad config is refused and the other sites keep running.
+
+S3 requests are signed (SigV4), so the secret key itself never travels; HTTPS keeps the video data private.
+
+RabbitMQ (management UI http://localhost:15672, login `vanta` / `vanta_dev`) starts with `docker compose up -d`. The queues `ingest`, `api.events` and `dead-letter` are created from `infra/rabbitmq/definitions.json`.
+
 ## Running it
 
-Two terminals.
+Three terminals.
 
 API (http://localhost:3001):
 
@@ -91,6 +170,13 @@ cd web
 npm run dev
 ```
 
+Worker:
+
+```powershell
+cd worker
+uv run --env-file .env python ingest.py
+```
+
 The browser only talks to the web app. Vite forwards anything under `/api` to the API (see `web/vite.config.ts`), so there is no CORS setup.
 
 ## Dev accounts
@@ -100,7 +186,9 @@ Created by `npm run db:seed`. Local development only.
 | Email | Password | Role |
 |---|---|---|
 | admin@vanta.local | password | admin |
-| viewer@vanta.local | password | viewer |
+| teacher@vanta.local | password | teacher |
+| student1@vanta.local | password | student |
+| student2@vanta.local | password | student |
 
 pgAdmin is at http://localhost:5050 (`admin@example.com` / `admin_dev`). To connect it to the database, use host `postgres` (the service name, not `localhost`), port `5432`, database `vanta`, user `vanta`, password `vanta_dev`.
 
@@ -119,9 +207,10 @@ pgAdmin is at http://localhost:5050 (`admin@example.com` / `admin_dev`). To conn
 | `services/api` | `npm run db:generate` | Write a new SQL migration after editing `src/db/schema.ts` |
 | `services/api` | `npm run db:migrate` | Apply pending migrations |
 | `services/api` | `npm run db:seed` | Insert the dev users (safe to run twice) |
-| `services/api` | `npx tsc` | Type-check |
+| `services/api` | `npx tsc --noEmit` | Type-check |
 | `web` | `npx tsc -b` | Type-check |
 | `web` | `npm run lint` | Lint |
+| `worker` | `uv run --env-file .env python ingest.py` | Start the ingest worker |
 | root | `docker compose down` | Stop the containers (data is kept in volumes) |
 
 ## Known limits (proof of concept)
@@ -129,3 +218,8 @@ pgAdmin is at http://localhost:5050 (`admin@example.com` / `admin_dev`). To conn
 - The session cookie is not marked `Secure` outside production, and there is no CSRF token beyond `SameSite=Lax`.
 - The sidebar layout is desktop-first.
 - There are no automated tests yet.
+- Files live in an S3 bucket (SeaweedFS) behind `lib/storage.ts`; there is no reverse proxy in the repo (Caddy for the VPS is described, not configured), and the dev key and secret are in git.
+- The API plays the catalog role; there is no separate catalog service, no realtime/SSE service (the page polls) and no Grafana/Loki logging.
+- Playback (HLS player with per-student A/B segment choice) and leak forensics are not built yet.
+- Worker: Modal is the only processing backend (no local CPU/torch path). Any processing error marks the video `failed` (no retry); there is no outbox, backoff or cleanup of old files in the bucket.
+- The API, web app and worker have no Dockerfiles; they run directly on the host.
