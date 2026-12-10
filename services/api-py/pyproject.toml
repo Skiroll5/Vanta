@@ -1,0 +1,29 @@
+[project]
+name = "vanta-api"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi",
+  "uvicorn[standard]",
+  "python-multipart",
+  "sqlalchemy[asyncio]",
+  "asyncpg",
+  "alembic",
+  "pyjwt",
+  "bcrypt",
+  "aio-pika",
+  "boto3",
+  "python-dotenv",
+]
+
+[dependency-groups]
+dev = ["ruff"]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 110
+
+[tool.ruff.lint]
+select = ["E", "F", "I"]

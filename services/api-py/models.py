@@ -1,0 +1,82 @@
+"""The tables. They describe the schema that already exists (same names as the Express API)."""
+import re
+import uuid
+from datetime import datetime
+
+from sqlalchemy import Enum, ForeignKey, Integer, Text, UniqueConstraint, func, text
+from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+ROLES = ("admin", "teacher", "student")
+VIDEO_STATUSES = ("uploaded", "processing", "ready", "failed")
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+def id_column():
+    return mapped_column(UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()"))
+
+
+def created_column(name="created_at"):
+    return mapped_column(name, server_default=func.now())
+
+
+class User(Base):
+    __tablename__ = "users"
+    id: Mapped[uuid.UUID] = id_column()
+    email: Mapped[str] = mapped_column(Text, unique=True)
+    password_hash: Mapped[str] = mapped_column(Text)
+    role: Mapped[str] = mapped_column(
+        Enum(*ROLES, name="role", create_type=False), server_default="student"
+    )
+    created_at: Mapped[datetime] = created_column()
+
+
+class Course(Base):
+    __tablename__ = "courses"
+    id: Mapped[uuid.UUID] = id_column()
+    title: Mapped[str] = mapped_column(Text)
+    description: Mapped[str] = mapped_column(Text, server_default="")
+    teacher_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="restrict"))
+    created_at: Mapped[datetime] = created_column()
+    invite_code: Mapped[str] = mapped_column(Text, unique=True)
+
+
+class Enrollment(Base):
+    __tablename__ = "enrollments"
+    __table_args__ = (UniqueConstraint("course_id", "student_id"),)
+    id: Mapped[uuid.UUID] = id_column()
+    course_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("courses.id", ondelete="cascade"))
+    student_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="cascade"))
+    enrolled_at: Mapped[datetime] = created_column("enrolled_at")
+
+
+class Video(Base):
+    __tablename__ = "videos"
+    id: Mapped[uuid.UUID] = id_column()
+    course_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("courses.id", ondelete="cascade"))
+    title: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(
+        Enum(*VIDEO_STATUSES, name="video_status", create_type=False), server_default="uploaded"
+    )
+    raw_key: Mapped[str] = mapped_column(Text)
+    progress_stage: Mapped[str | None] = mapped_column(Text)
+    progress_done: Mapped[int | None] = mapped_column(Integer)
+    progress_total: Mapped[int | None] = mapped_column(Integer)
+    segments: Mapped[dict | None] = mapped_column(JSONB)
+    report: Mapped[dict | None] = mapped_column(JSONB)
+    error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = created_column()
+
+
+def camel(row) -> dict:
+    """A database row as the JSON the web app expects: camelCase keys, ISO dates ending in Z."""
+    out = {}
+    for key, value in row.items():
+        if isinstance(value, datetime):
+            value = value.isoformat(timespec="milliseconds") + "Z"  # stored as UTC, like Express sends
+        out[re.sub(r"_(\w)", lambda m: m[1].upper(), key)] = value
+    return out
+

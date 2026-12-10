@@ -1,0 +1,56 @@
+import asyncio
+import logging
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException
+
+import auth
+from bus import consume
+from routes import courses, users, videos
+from video_events import handle_video_event
+
+log = logging.getLogger("api")
+
+
+async def run_consumer():
+    try:
+        await consume("api.events", handle_video_event)
+    except Exception:
+        log.exception("RabbitMQ consumer not started")  # the API still works without it
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Runs once at startup (before yield) and once at shutdown (after it)."""
+    consumer = asyncio.create_task(run_consumer())
+    yield
+    consumer.cancel()
+
+
+app = FastAPI(lifespan=lifespan)
+
+
+# The web app reads errors as {"error": "<message>"}, so every error uses that shape.
+@app.exception_handler(HTTPException)
+async def http_error(request: Request, exc: HTTPException):
+    return JSONResponse({"error": exc.detail}, status_code=exc.status_code)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(request: Request, exc: RequestValidationError):
+    message = exc.errors()[0]["msg"].removeprefix("Value error, ")
+    return JSONResponse({"error": message}, status_code=400)  # 400 like the Express API, not 422
+
+
+@app.get("/health")
+async def health():
+    return {"status": "ok"}
+
+
+app.include_router(auth.router)
+app.include_router(users.router)
+app.include_router(courses.router, prefix="/courses")
+app.include_router(videos.router, prefix="/courses")
