@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { Link } from 'react-router'
+import JoinCourse from '@/components/JoinCourse'
 import PageHeader from '@/components/PageHeader'
 import { Button } from '@/components/ui/button'
 import {
@@ -16,7 +17,7 @@ import type { Course } from '@/lib/types'
 const emptyText = {
   admin: 'There are no courses yet.',
   teacher: 'You have not created a course yet.',
-  student: 'You are not enrolled in any course yet.',
+  student: 'You have not joined a course yet. Enter an invitation code above.',
 }
 
 export default function Courses() {
@@ -24,13 +25,18 @@ export default function Courses() {
   const [courses, setCourses] = useState<Course[] | null>(null)
   const [error, setError] = useState('')
 
-  useEffect(() => {
-    api<{ courses: Course[] }>('/courses')
-      .then((data) => setCourses(data.courses))
-      .catch((err) =>
-        setError(err instanceof Error ? err.message : 'Failed to load courses'),
-      )
+  const load = useCallback(async () => {
+    try {
+      const data = await api<{ courses: Course[] }>('/courses')
+      setCourses(data.courses)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load courses')
+    }
   }, [])
+
+  useEffect(() => {
+    load()
+  }, [load])
 
   const canCreate = user?.role === 'admin' || user?.role === 'teacher'
 
@@ -52,6 +58,8 @@ export default function Courses() {
           )
         }
       />
+
+      {user?.role === 'student' && <JoinCourse onJoined={load} />}
 
       {error && <p className="text-sm text-destructive">{error}</p>}
       {!courses && !error && (

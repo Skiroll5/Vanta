@@ -41,7 +41,7 @@ export default function NewCourse() {
     setError('')
     setSubmitting(true)
     try {
-      await api<{ course: Course }>('/courses', {
+      const data = await api<{ course: Course }>('/courses', {
         method: 'POST',
         body: JSON.stringify({
           title,
@@ -49,7 +49,7 @@ export default function NewCourse() {
           ...(isAdmin ? { teacherId } : {}),
         }),
       })
-      navigate('/courses')
+      navigate(`/courses/${data.course.id}`)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not create course')
       setSubmitting(false)

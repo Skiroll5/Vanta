@@ -8,7 +8,7 @@ import {
 import { api, setUnauthorizedHandler } from '@/lib/api'
 
 export type Role = 'admin' | 'teacher' | 'student'
-export type User = { email: string; role: Role }
+export type User = { id: string; email: string; role: Role }
 
 type AuthValue = {
   user: User | null

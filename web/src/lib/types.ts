@@ -5,4 +5,6 @@ export type Course = {
   teacherId: string
   teacherEmail: string
   createdAt: string
+  // Only present for admins and the owning teacher.
+  inviteCode?: string
 }
