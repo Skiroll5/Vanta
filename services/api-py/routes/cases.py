@@ -7,7 +7,7 @@ from sqlalchemy import insert, select
 
 from auth import CurrentUser, current_user, require_role
 from bus import publish
-from codebook import code_for
+from codebook import STAFF_CODE, code_for
 from db import DB
 from models import Case, Enrollment, User, camel
 from routes.courses import NOT_FOUND, find_manageable
@@ -15,6 +15,7 @@ from storage import save_leak
 
 router = APIRouter(dependencies=[Depends(current_user), require_role("admin", "teacher")])
 
+STAFF_LABEL = "course staff (teacher or admin)"  # the web page looks for this text
 MAX_SIZE = 1024**3  # 1 GB
 
 # What the API shows of a case (not the storage key).
@@ -48,6 +49,8 @@ async def open_case(id: str, user: CurrentUser, db: DB, file: Annotated[UploadFi
     )
     roster = [{"user_id": str(r.id), "email": r.email, "code": code_for(course.id, r.code_index)}
               for r in rows]
+    # Staff streams carry STAFF_CODE (no student has it), so a staff leak is never pinned on a student.
+    roster.append({"user_id": None, "email": STAFF_LABEL, "code": STAFF_CODE})
     await db.commit()
     job = {"case_id": str(case_id), "leak_key": leak_key, "roster": roster}
     await publish("commands", "forensic.case", job)

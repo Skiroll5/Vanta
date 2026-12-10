@@ -10,7 +10,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 
 from auth import CurrentUser, current_user
-from codebook import NO_CODE, code_for, variant
+from codebook import STAFF_CODE, code_for, variant
 from config import DEMO_HUD
 from db import DB
 from models import Course, Enrollment, Video
@@ -40,7 +40,7 @@ async def get_access(db, user, video_id: str) -> tuple[list, list]:
     if not row or row.status != "ready":
         raise NOT_FOUND
     if can_manage(user, row.teacher_id):
-        code = NO_CODE
+        code = STAFF_CODE
     else:  # an enrolled student; the enrollment's code_index picks the code
         index = await db.scalar(select(Enrollment.code_index).where(
             Enrollment.course_id == row.id, Enrollment.student_id == user["id"]))

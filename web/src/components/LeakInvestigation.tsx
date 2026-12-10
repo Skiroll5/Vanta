@@ -18,6 +18,7 @@ type Verdict = {
   verdict: 'IDENTIFIED' | 'INCONCLUSIVE'
   student: string // the student's email
   posterior: number
+  match: [number, number] // [positions where the best code agrees, positions observed]
   shortlist: [string, number][] // [email, probability], best first
   tag: number
   clock: { locked: boolean; rate: number; offset: number; matches: number; windows: number }
@@ -48,11 +49,22 @@ function CaseResult({ c }: { c: Case }) {
     <div className="flex flex-col gap-1 text-sm">
       {v.verdict === 'IDENTIFIED' ? (
         <div>
-          <Badge>Identified</Badge> <b>{v.student}</b> ({(v.posterior * 100).toFixed(1)}%)
+          <Badge>Identified</Badge>{' '}
+          {v.student.startsWith('course staff') ? (
+            <b>Leaked from a staff account (teacher or admin)</b>
+          ) : (
+            <b>{v.student}</b>
+          )}{' '}
+          ({(v.posterior * 100).toFixed(1)}%)
         </div>
       ) : (
         <div>
           <Badge variant="outline">Inconclusive</Badge> not enough evidence to name one student
+        </div>
+      )}
+      {v.match && ( // cases from before this check have no match field
+        <div className="text-muted-foreground">
+          {v.match[0]} / {v.match[1]} positions match the best candidate
         </div>
       )}
       <div className="text-muted-foreground">

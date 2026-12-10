@@ -6,7 +6,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth import CurrentUser, current_user, require_role
-from codebook import lexicode
+from codebook import STUDENT_CODES
 from db import DB
 from invite_code import generate_invite_code, normalize_invite_code
 from models import Course, Enrollment, User, camel
@@ -106,7 +106,7 @@ async def join_course(body: JoinBody, user: CurrentUser, db: DB):
         # One UPDATE takes the next index, so two simultaneous joins can't get the same one, and the
         # counter only goes up: an index is never reused, even after its student is removed.
         index = await db.scalar(
-            update(Course).where(Course.id == course.id, Course.next_code_index < len(lexicode()))
+            update(Course).where(Course.id == course.id, Course.next_code_index < STUDENT_CODES)
             .values(next_code_index=Course.next_code_index + 1)
             .returning(Course.next_code_index - 1)
         )

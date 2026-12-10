@@ -1,9 +1,10 @@
 """Student codes: 16 bits each, any two codes differ in at least 6 positions.
 
 Built as a lexicode: walk all 16-bit words in order and keep a word if it is far enough from every
-kept word (128 words). Deterministic, so the forensic step rebuilds the identical table. Each course
-shuffles the table with a secret permutation (seeded from WATERMARK_SEED and the course id), so without
-the seed nobody can work out which code a student has. Only this API holds the seed.
+kept word (128 words). Word 0 (all A) is reserved for staff, so students get the other 127.
+Deterministic, so the forensic step rebuilds the identical table. Each course shuffles the student
+table with a secret permutation (seeded from WATERMARK_SEED and the course id), so without the seed
+nobody can work out which code a student has. Only this API holds the seed.
 """
 import hashlib
 import hmac
@@ -27,9 +28,9 @@ def lexicode() -> list[int]:
 
 @cache
 def course_codes(course_id) -> list[int]:
-    """The lexicode shuffled for this course; a student's code_index picks a row."""
+    """The lexicode without the staff word, shuffled for this course; a student's code_index picks a row."""
     key = hmac.new(WATERMARK_SEED.encode(), str(course_id).encode(), hashlib.sha256).digest()
-    words = lexicode().copy()
+    words = lexicode()[1:]  # skip word 0: no student may ever get the staff stream
     random.Random(int.from_bytes(key, "big")).shuffle(words)
     return words
 
@@ -40,7 +41,8 @@ def code_for(course_id, code_index: int) -> list[int]:
     return [(word >> (CODE_LEN - 1 - b)) & 1 for b in range(CODE_LEN)]
 
 
-NO_CODE = [0] * CODE_LEN  # teachers and admins previewing a video always get variant A
+STAFF_CODE = [0] * CODE_LEN  # word 0 of the lexicode: teachers and admins always get variant A
+STUDENT_CODES = len(lexicode()) - 1  # codes available per course (127)
 
 
 def variant(code: list[int], k: int) -> str:

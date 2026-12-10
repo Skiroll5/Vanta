@@ -7,7 +7,7 @@ really tell the best student from the runner-up.
 """
 import numpy as np
 
-from core.config import BETA, K_MIN, TAU
+from core.config import BETA, K_MIN, MIN_MATCH, TAU
 
 LLR_CLIP = 10.0   # one window can never count for more than this (limits the damage of a bad window)
 
@@ -48,8 +48,9 @@ def posterior(scores: np.ndarray, beta: float = BETA) -> np.ndarray:
 def verdict(llr, observed, codes: np.ndarray, student_ids, top: int = 10) -> dict:
     """Decide. `observed` is a 16-long bool mask (or list of positions); `codes` is (students, 16).
 
-    IDENTIFIED only if posterior >= TAU and the best and runner-up codes differ in at least K_MIN
-    observed positions. Otherwise INCONCLUSIVE, with the shortlist to show the teacher.
+    IDENTIFIED only if posterior >= TAU, the best and runner-up codes differ in at least K_MIN observed
+    positions, and the best code agrees with the hard A/B reading in at least MIN_MATCH of the observed
+    positions. Otherwise INCONCLUSIVE, with the shortlist to show the teacher.
     """
     mask = np.zeros(codes.shape[1], bool)
     obs = np.asarray(observed)
@@ -63,11 +64,18 @@ def verdict(llr, observed, codes: np.ndarray, student_ids, top: int = 10) -> dic
     order = np.argsort(-post, kind="stable")
     best, second = int(order[0]), int(order[1])
     discriminating = np.flatnonzero((codes[best] != codes[second]) & mask)
-    identified = post[best] >= TAU and len(discriminating) >= K_MIN
+    # Open set: the leaker may not be on the roster (e.g. a removed student). The softmax only ranks roster
+    # entries against each other, so also require the best code to fit the evidence on its own.
+    hard = (np.asarray(llr, float) > 0).astype(int)
+    agree = int((codes[best][mask] == hard[mask]).sum())
+    observed_n = int(mask.sum())
+    identified = (post[best] >= TAU and len(discriminating) >= K_MIN
+                  and agree >= MIN_MATCH * observed_n)
     return {
         "verdict": "IDENTIFIED" if identified else "INCONCLUSIVE",
         "student": student_ids[best],
         "posterior": float(post[best]),
+        "match": [agree, observed_n],
         "observed_positions": np.flatnonzero(mask).tolist(),
         "discriminating_positions": discriminating.tolist(),
         "shortlist": [(student_ids[i], float(post[i])) for i in order[:top]],

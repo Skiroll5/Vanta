@@ -16,6 +16,7 @@ AUDIO_SR = 16000         # AudioSeal sample rate
 AUDIO_HOP_SEC = 0.5      # audio detection windows are SEGMENT_SEC long and start this far apart
 
 TAU = 0.95               # accuse only if the best student's posterior is at least this
+MIN_MATCH = 0.8           # ... and the best code agrees with the leak in this share of the observed positions
 K_MIN = 3                # ... and best and runner-up differ in this many observed positions
 # Posterior temperature: posterior = softmax(BETA * score). Fitted by bench/calibrate.py on the
 # 2 s calibration run and stored in bench/out/calibration.json ("beta": 0.21213502278774837).
