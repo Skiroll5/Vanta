@@ -5,6 +5,7 @@ import { SignJWT } from 'jose'
 import { db } from '../db/index.js'
 import { users } from '../db/schema.js'
 import { jwtSecret, SESSION_COOKIE } from '../config.js'
+import { parseBody } from '../lib/parseBody.js'
 import { requireAuth } from '../middleware/auth.js'
 import { z } from 'zod'
 
@@ -22,11 +23,9 @@ const loginBody = z.object({
 })
 
 authRouter.post('/login', async (req, res) => {
-  const parsed = loginBody.safeParse(req.body)
-  if (!parsed.success) {
-    return res.status(400).json({ error: parsed.error.issues[0].message })
-  }
-  const { email, password } = parsed.data
+  const body = parseBody(loginBody, req.body, res)
+  if (!body) return
+  const { email, password } = body
 
   const [user] = await db.select().from(users).where(eq(users.email, email))
   const valid = user && (await bcrypt.compare(password, user.passwordHash))

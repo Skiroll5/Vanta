@@ -3,6 +3,7 @@ import { Router } from 'express'
 import { db } from '../db/index.js'
 import { courses, enrollments, users } from '../db/schema.js'
 import { generateInviteCode, normalizeInviteCode } from '../lib/inviteCode.js'
+import { parseBody } from '../lib/parseBody.js'
 import { requireAuth, requireRole } from '../middleware/auth.js'
 import { z } from 'zod'
 
@@ -43,20 +44,38 @@ const columns = {
     createdAt: courses.createdAt,
 }
 
-async function findManageable(
-    id: string,
-    user: NonNullable<Express.Request['user']>,
-) {
+type User = NonNullable<Express.Request['user']>
+
+// Admins manage every course; a teacher manages the courses they own.
+function canManage(user: User, teacherId: string) {
+    return (
+        user.role === 'admin' ||
+        (user.role === 'teacher' && teacherId === user.id)
+    )
+}
+
+async function isEnrolled(courseId: string, studentId: string) {
+    const [row] = await db
+        .select({ id: enrollments.id })
+        .from(enrollments)
+        .where(
+            and(
+                eq(enrollments.courseId, courseId),
+                eq(enrollments.studentId, studentId),
+            ),
+        )
+    return !!row
+}
+
+// The course, if it exists and this user may manage it.
+async function findManageable(id: string, user: User) {
     if (!isUuid(id)) return null
 
     const [course] = await db
         .select({ id: courses.id, teacherId: courses.teacherId })
         .from(courses)
         .where(eq(courses.id, id))
-    if (!course) return null
-
-    const isOwner = user.role === 'teacher' && course.teacherId === user.id
-    return user.role === 'admin' || isOwner ? course : null
+    return course && canManage(user, course.teacherId) ? course : null
 }
 
 coursesRouter.get('/', async (req, res) => {
@@ -76,22 +95,17 @@ coursesRouter.get('/', async (req, res) => {
         })
     }
 
-    const rows = await db
-        .select(columns)
-        .from(courses)
-        .innerJoin(users, eq(courses.teacherId, users.id))
+    // A student sees only the courses they joined.
+    const rows = await withTeacher
         .innerJoin(enrollments, eq(enrollments.courseId, courses.id))
         .where(eq(enrollments.studentId, user.id))
     res.json({ courses: rows })
 })
 
 coursesRouter.post('/', requireRole('admin', 'teacher'), async (req, res) => {
-    const parsed = createCourseBody.safeParse(req.body)
-    if (!parsed.success) {
-        return res.status(400).json({ error: parsed.error.issues[0].message })
-    }
-
-    const { title, description, teacherId } = parsed.data
+    const body = parseBody(createCourseBody, req.body, res)
+    if (!body) return
+    const { title, description, teacherId } = body
 
     const user = req.user!
     let ownerId = user.id
@@ -124,12 +138,10 @@ coursesRouter.post('/', requireRole('admin', 'teacher'), async (req, res) => {
 
 // A student joins a course by entering its invitation code.
 coursesRouter.post('/join', requireRole('student'), async (req, res) => {
-    const parsed = joinBody.safeParse(req.body)
-    if (!parsed.success) {
-        return res.status(400).json({ error: parsed.error.issues[0].message })
-    }
+    const body = parseBody(joinBody, req.body, res)
+    if (!body) return
 
-    const code = normalizeInviteCode(parsed.data.code)
+    const code = normalizeInviteCode(body.code)
     const [course] = await db
         .select({ id: courses.id, title: courses.title })
         .from(courses)
@@ -158,32 +170,16 @@ coursesRouter.get('/:id', async (req, res) => {
         .innerJoin(users, eq(courses.teacherId, users.id))
         .where(eq(courses.id, id))
 
-    let allowed = false
-    let canManage = false
-    if (course) {
-        if (user.role === 'admin') {
-            allowed = true
-            canManage = true
-        } else if (user.role === 'teacher') {
-            allowed = course.teacherId === user.id
-            canManage = allowed
-        } else {
-            const [row] = await db
-                .select({ id: enrollments.id })
-                .from(enrollments)
-                .where(
-                    and(eq(enrollments.courseId, id), eq(enrollments.studentId, user.id)),
-                )
-            allowed = !!row
-        }
-    }
-
+    // 404, not 403, so outsiders cannot tell which course ids exist.
+    const manager = !!course && canManage(user, course.teacherId)
+    const allowed =
+        manager || (user.role === 'student' && (await isEnrolled(id, user.id)))
     if (!course || !allowed) {
         return res.status(404).json({ error: 'Course not found' })
     }
 
     // Only the owner or an admin may see the invitation code.
-    if (canManage) return res.json({ course })
+    if (manager) return res.json({ course })
     const { inviteCode: _hidden, ...publicCourse } = course
     res.json({ course: publicCourse })
 })
