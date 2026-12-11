@@ -89,6 +89,7 @@ class Video(Base):
     report: Mapped[dict | None] = mapped_column(JSONB)
     error: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = created_column()
+    finished_at: Mapped[datetime | None] = mapped_column()  # ready or failed
 
 
 class VideoView(Base):

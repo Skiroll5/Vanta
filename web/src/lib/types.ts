@@ -30,6 +30,8 @@ export type Lecture = {
   error: string | null
   createdAt: string
   duration: number | null // seconds, known once processed
+  processingSeconds: number | null // upload stored -> ready (or failed)
+  timings: Record<string, number> | null // seconds per processing stage
   watched?: boolean // for the caller
 }
 export type Video = Lecture

@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from sqlalchemy import update
+from sqlalchemy import func, update
 
 from db import Session
 from models import Video
@@ -20,9 +20,10 @@ async def handle_video_event(message: dict):
             "progress_total": data["total"],
         }
     elif kind == "video.ready":
-        changes = {"status": "ready", "segments": data["segments"], "report": data["report"]}
+        changes = {"status": "ready", "segments": data["segments"], "report": data["report"],
+                   "finished_at": func.now()}
     elif kind == "video.failed":
-        changes = {"status": "failed", "error": data["error"]}
+        changes = {"status": "failed", "error": data["error"], "finished_at": func.now()}
     else:
         return
 

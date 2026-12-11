@@ -33,9 +33,15 @@ def video_tag(video_id) -> int:
 
 
 def public(video, watched=False) -> dict:
-    """The video as JSON. duration is the sum of the segment lengths (null until it is processed)."""
+    """The video as JSON. duration is the sum of the segment lengths (null until it is processed).
+
+    processing_seconds: from the upload being stored to ready (or failed); timings: seconds per stage.
+    """
     duration = sum(length for _start, length in video.segments) if video.segments else None
-    return camel({name: getattr(video, name) for name in PUBLIC} | {"duration": duration, "watched": watched})
+    took = round((video.finished_at - video.created_at).total_seconds()) if video.finished_at else None
+    timings = (video.report or {}).get("timings")
+    extra = {"duration": duration, "watched": watched, "processing_seconds": took, "timings": timings}
+    return camel({name: getattr(video, name) for name in PUBLIC} | extra)
 
 
 @router.post("/{id}/videos", status_code=201, dependencies=[require_role("admin", "teacher")])

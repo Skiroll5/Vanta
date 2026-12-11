@@ -12,7 +12,7 @@ import EditLectureDialog from './EditLectureDialog'
 import LectureRow from './LectureRow'
 import UploadLectureDialog from './UploadLectureDialog'
 
-const POLL_MS = 2500
+const POLL_MS = 1500
 
 export default function LecturesTab({
   course,

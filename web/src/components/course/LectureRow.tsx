@@ -1,4 +1,5 @@
 import { CheckCircle2, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import LectureThumb from '@/components/common/LectureThumb'
 import { Badge } from '@/components/ui/badge'
@@ -11,7 +12,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Progress } from '@/components/ui/progress'
-import { formatDuration, formatRelative } from '@/lib/format'
+import { formatDuration } from '@/lib/format'
 import type { Lecture } from '@/lib/types'
 
 type Props = {
@@ -87,6 +88,11 @@ function ReadyMeta({ lecture, canManage }: { lecture: Lecture; canManage: boolea
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
       {lecture.duration != null && <span>{formatDuration(lecture.duration)}</span>}
+      {canManage && lecture.processingSeconds != null && (
+        <span title={timingsText(lecture.timings)}>
+          Processed in {formatDuration(lecture.processingSeconds)}
+        </span>
+      )}
       {canManage ? (
         <Badge variant="outline">Ready</Badge>
       ) : (
@@ -101,8 +107,45 @@ function ReadyMeta({ lecture, canManage }: { lecture: Lecture; canManage: boolea
   )
 }
 
-// Status badge, a progress bar while the GPU watermarks it, or the error.
+// The worker's stages in order, with the share of the bar each one fills (roughly its share of the time).
+const STAGES: Record<string, { label: string; from: number; to: number; count?: string }> = {
+  download: { label: 'Fetching the upload', from: 0, to: 6 },
+  probe: { label: 'Reading the video', from: 6, to: 10 },
+  embed: { label: 'Watermarking', from: 10, to: 80, count: 'segments' },
+  package: { label: 'Packaging', from: 80, to: 88 },
+  upload: { label: 'Publishing', from: 88, to: 100, count: 'files' },
+}
+
+// "embed 12/60" -> 10 + 65 * 12/60 percent of the whole job, and "Watermarking · 12/60 segments".
+function overall(stage: string | null, done: number | null, total: number | null) {
+  const s = stage ? STAGES[stage] : undefined
+  if (!s) return { percent: 0, text: stage ?? 'Waiting to start' }
+  const part = done != null && total ? Math.min(done / total, 1) : 0
+  const text = s.count && total ? `${s.label} · ${done ?? 0}/${total} ${s.count}` : s.label
+  return { percent: s.from + (s.to - s.from) * part, text }
+}
+
+// "embed 45.2 s, upload 7.8 s, ..." for the hover text of "Processed in".
+function timingsText(timings: Record<string, number> | null) {
+  if (!timings) return undefined
+  return Object.entries(timings)
+    .map(([stage, seconds]) => `${stage}: ${seconds} s`)
+    .join('\n')
+}
+
+// The current time, updated every second, for a clock that counts up.
+function useNow() {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [])
+  return now
+}
+
+// Status badge, the progress of the whole job while it is watermarked, or the error.
 function Processing({ lecture }: { lecture: Lecture }) {
+  const now = useNow() // before the early return: hooks must run on every render
   if (lecture.status === 'failed') {
     return (
       <p className="text-sm text-destructive">
@@ -112,8 +155,8 @@ function Processing({ lecture }: { lecture: Lecture }) {
     )
   }
 
-  const { progressStage: stage, progressDone: done, progressTotal: total } = lecture
-  const percent = done != null && total ? (done / total) * 100 : 0
+  const { percent, text } = overall(lecture.progressStage, lecture.progressDone, lecture.progressTotal)
+  const elapsed = (now - new Date(lecture.createdAt).getTime()) / 1000
 
   return (
     <div className="flex max-w-sm flex-col gap-1.5">
@@ -121,13 +164,11 @@ function Processing({ lecture }: { lecture: Lecture }) {
         <Badge variant="secondary">
           {lecture.status === 'uploaded' ? 'Queued' : 'Processing'}
         </Badge>
-        <span className="truncate">
-          {stage ? `${stage} ${done ?? 0}/${total ?? '?'}` : 'Waiting to start'}
-        </span>
+        <span className="truncate">{text}</span>
       </div>
       <Progress value={percent} />
-      <span className="text-xs text-muted-foreground">
-        Added {formatRelative(lecture.createdAt)}
+      <span className="text-xs text-muted-foreground tabular-nums">
+        {Math.round(percent)}% · {formatDuration(elapsed)} since upload
       </span>
     </div>
   )

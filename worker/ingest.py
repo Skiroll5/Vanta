@@ -29,7 +29,9 @@ async def handle(message: dict):
         log.exception("ingest failed for %s", video_id)
         await bus.publish("events", "video.failed", {"video_id": video_id, "error": str(error)[:300]})
         return  # returning acks the message: no retry
-    ready = {"video_id": video_id, "rendition": RENDITION, "segments": result["segments"], "report": result["report"]}
+    report = result["report"] | {"timings": result["timings"]}  # seconds per stage, stored with the report
+    log.info("video %s ready, timings %s", video_id, result["timings"])
+    ready = {"video_id": video_id, "rendition": RENDITION, "segments": result["segments"], "report": report}
     await bus.publish("events", "video.ready", ready)
 
 
