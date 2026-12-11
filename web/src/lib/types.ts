@@ -38,7 +38,7 @@ export type Student = {
   id: string
   email: string
   name: string
-  joinedAt: string
+  enrolledAt: string
 }
 
 export type Verdict = {
@@ -46,13 +46,14 @@ export type Verdict = {
   reason?: string // set when the API could not even build a shortlist (no video with that tag, nobody streamed it)
   videos?: string[] // titles of the course's videos whose tag the leak carries
   first_seen?: string // when the identified person first streamed one of them (ISO)
-  student: string // the person's email and role, e.g. "a@b.c (teacher)"
+  // Everything below is missing when `reason` is set.
+  student?: string // the person's email and role, e.g. "a@b.c (teacher)"
   person?: { name: string; email: string; role: Role }
-  posterior: number
+  posterior?: number
   match?: [number, number] // [positions where the best code agrees, positions observed]
-  shortlist: [string, number][] // [email, probability], best first
-  tag: number
-  clock: { locked: boolean; rate: number; offset: number; matches: number; windows: number }
+  shortlist?: [string, number][] // ["email (role)", probability], best first
+  tag?: number
+  clock?: { locked: boolean; rate: number; offset: number; matches: number; windows: number }
 }
 
 export type Case = {
@@ -67,7 +68,7 @@ export type Case = {
   filename?: string | null
   courseId?: string
   courseTitle?: string // on GET /cases
-  openedByName?: string // on GET /cases
+  openedBy?: string // name of the person who started it
 }
 
 export type ManagedUser = {

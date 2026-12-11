@@ -11,11 +11,13 @@ import {
 } from '@/components/ui/sidebar'
 import { Toaster } from '@/components/ui/sonner'
 import { BreadcrumbProvider } from '@/lib/breadcrumbs'
+import { CoursesProvider } from '@/lib/courses'
 
 export default function AppShell() {
   return (
     <SidebarProvider>
       <BreadcrumbProvider>
+        <CoursesProvider>
         <AppSidebar />
         <SidebarInset className="min-w-0">
           <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b bg-background/80 px-4 backdrop-blur">
@@ -31,6 +33,7 @@ export default function AppShell() {
             <Outlet />
           </div>
         </SidebarInset>
+        </CoursesProvider>
       </BreadcrumbProvider>
       <Toaster />
     </SidebarProvider>

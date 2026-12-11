@@ -21,8 +21,7 @@ import {
 import { navItems } from '@/config/nav'
 import { useAuth } from '@/lib/auth'
 import { coverGradient } from '@/lib/cover'
-import type { Course } from '@/lib/types'
-import { useApi } from '@/lib/useApi'
+import { useCourses } from '@/lib/courses'
 
 const MAX_COURSES = 6
 
@@ -30,12 +29,12 @@ export default function AppSidebar() {
   const { user, logout } = useAuth()
   const { pathname } = useLocation()
   const { setOpenMobile } = useSidebar()
-  const { data } = useApi<{ courses: Course[] }>('/courses')
+  const { courses: allCourses, loading } = useCourses()
 
   const items = navItems.filter(
     (item) => !item.roles || (user && item.roles.includes(user.role)),
   )
-  const courses = data?.courses.slice(0, MAX_COURSES)
+  const courses = allCourses.slice(0, MAX_COURSES)
 
   // On mobile the sidebar is a sheet: close it after choosing a page.
   const closeMobile = () => setOpenMobile(false)
@@ -87,14 +86,14 @@ export default function AppSidebar() {
           </SidebarGroupContent>
         </SidebarGroup>
 
-        {(!courses || courses.length > 0) && (
+        {(loading || courses.length > 0) && (
           <SidebarGroup>
             <SidebarGroupLabel>My courses</SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu>
-                {!courses &&
+                {loading &&
                   [0, 1, 2].map((i) => <SidebarMenuSkeleton key={i} showIcon />)}
-                {courses?.map((course) => (
+                {courses.map((course) => (
                   <SidebarMenuItem key={course.id}>
                     <SidebarMenuButton
                       render={<Link to={`/courses/${course.id}`} />}

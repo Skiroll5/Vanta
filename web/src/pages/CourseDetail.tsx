@@ -1,72 +1,127 @@
-import { ArrowLeft } from 'lucide-react'
+import { useState } from 'react'
+import { ArrowLeft, BookX } from 'lucide-react'
 import { Link, useParams } from 'react-router'
-import CourseVideos from '@/components/CourseVideos'
-import CourseStudents from '@/components/CourseStudents'
-import InviteCodeCard from '@/components/InviteCodeCard'
-import LeakInvestigation from '@/components/LeakInvestigation'
-import PageHeader from '@/components/common/PageHeader'
+import EmptyState from '@/components/common/EmptyState'
+import { DeleteCourseDialog, EditCourseDialog } from '@/components/course/CourseDialogs'
+import CourseHero from '@/components/course/CourseHero'
+import LecturesTab from '@/components/course/LecturesTab'
+import SettingsTab from '@/components/course/SettingsTab'
+import StudentsTab from '@/components/course/StudentsTab'
+import CourseInvestigations from '@/components/investigation/CourseInvestigations'
 import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useAuth } from '@/lib/auth'
+import { useBreadcrumbLabel } from '@/lib/breadcrumbs'
+import { canManageCourse, useCourses } from '@/lib/courses'
 import type { Course } from '@/lib/types'
 import { useApi } from '@/lib/useApi'
 
+// Keyed by id so moving between courses never shows the previous one.
 export default function CourseDetail() {
   const { id } = useParams()
+  return <CourseView key={id} id={id ?? ''} />
+}
+
+function CourseView({ id }: { id: string }) {
   const { user } = useAuth()
+  const { reload: reloadCourses } = useCourses()
   const { data, error, reload } = useApi<{ course: Course }>(`/courses/${id}`)
   const course = data?.course
+  const [dialog, setDialog] = useState<'edit' | 'delete' | null>(null)
 
-  // The server enforces this too; here it only decides what to show.
-  const canManage =
-    user?.role === 'admin' ||
-    (user?.role === 'teacher' && course?.teacherId === user.id)
+  useBreadcrumbLabel(course?.title)
+
+  // Something changed that the hero, the invite code or the sidebar shows.
+  function refresh() {
+    reload()
+    reloadCourses()
+  }
+
+  if (error) {
+    return (
+      <EmptyState
+        icon={BookX}
+        title="Course not found"
+        text="It may have been deleted, or you are not enrolled in it."
+        action={
+          <Button variant="outline" render={<Link to="/courses" />} nativeButton={false}>
+            <ArrowLeft />
+            Back to courses
+          </Button>
+        }
+      />
+    )
+  }
+
+  if (!course) return <CourseSkeleton />
+
+  const canManage = canManageCourse(user, course)
 
   return (
-    <>
-      <Button
-        variant="ghost"
-        size="sm"
-        className="mb-4"
-        render={<Link to="/courses" />}
-        nativeButton={false}
-      >
-        <ArrowLeft />
-        All courses
-      </Button>
+    <div className="flex flex-col gap-6">
+      <CourseHero
+        course={course}
+        canManage={canManage}
+        onEdit={() => setDialog('edit')}
+        onDelete={() => setDialog('delete')}
+      />
 
-      {error && <p className="text-sm text-destructive">{error}</p>}
-      {!course && !error && (
-        <p className="text-sm text-muted-foreground">Loading...</p>
-      )}
+      <Tabs defaultValue="lectures">
+        <TabsList variant="line" className="h-auto w-full justify-start">
+          <TabsTrigger value="lectures" className="flex-none px-3 py-2">Lectures</TabsTrigger>
+          {canManage && (
+            <>
+              <TabsTrigger value="students" className="flex-none px-3 py-2">Students</TabsTrigger>
+              <TabsTrigger value="investigations" className="flex-none px-3 py-2">Investigations</TabsTrigger>
+              <TabsTrigger value="settings" className="flex-none px-3 py-2">Settings</TabsTrigger>
+            </>
+          )}
+        </TabsList>
 
-      {course && (
+        <TabsContent value="lectures" className="pt-4">
+          <LecturesTab course={course} canManage={canManage} onChanged={refresh} />
+        </TabsContent>
+        {canManage && (
+          <>
+            <TabsContent value="students" className="pt-4">
+              <StudentsTab course={course} onChanged={refresh} />
+            </TabsContent>
+            <TabsContent value="investigations" className="pt-4">
+              <CourseInvestigations courseId={course.id} />
+            </TabsContent>
+            <TabsContent value="settings" className="pt-4">
+              <SettingsTab course={course} onChanged={refresh} />
+            </TabsContent>
+          </>
+        )}
+      </Tabs>
+
+      {canManage && (
         <>
-          <PageHeader
-            title={course.title}
-            description={`Taught by ${course.teacherEmail}`}
+          <EditCourseDialog
+            course={course}
+            open={dialog === 'edit'}
+            onOpenChange={(open) => setDialog(open ? 'edit' : null)}
+            onSaved={refresh}
           />
-
-          <div className="flex max-w-3xl flex-col gap-6">
-            <p className="text-sm whitespace-pre-line">
-              {course.description || 'This course has no description.'}
-            </p>
-
-            {canManage && course.inviteCode && (
-              <InviteCodeCard
-                courseId={course.id}
-                code={course.inviteCode}
-                onRegenerated={reload}
-              />
-            )}
-
-            <CourseVideos courseId={course.id} canManage={canManage} />
-
-            {canManage && <CourseStudents courseId={course.id} />}
-
-            {canManage && <LeakInvestigation courseId={course.id} />}
-          </div>
+          <DeleteCourseDialog
+            course={course}
+            open={dialog === 'delete'}
+            onOpenChange={(open) => setDialog(open ? 'delete' : null)}
+          />
         </>
       )}
-    </>
+    </div>
+  )
+}
+
+function CourseSkeleton() {
+  return (
+    <div className="flex flex-col gap-6">
+      <Skeleton className="h-48 rounded-2xl" />
+      <Skeleton className="h-8 w-64" />
+      <Skeleton className="h-24 rounded-xl" />
+    </div>
   )
 }
