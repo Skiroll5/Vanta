@@ -1,0 +1,4 @@
+{
+  // Root venv built from requirements.txt (API + worker packages), so Pylance resolves imports in both.
+  "python.defaultInterpreterPath": "${workspaceFolder}/.venv/Scripts/python.exe"
+}

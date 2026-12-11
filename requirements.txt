@@ -1,0 +1,45 @@
+# Python dependencies for the API (services/api-py), the workers (worker/) and the
+# watermarking code that runs on Modal (core/, modal_app/).
+# API and worker versions match services/api-py/uv.lock and worker/uv.lock.
+# Install with: pip install -r requirements.txt   (Python 3.12+)
+
+# --- Shared ---
+aio-pika==10.2.3          # RabbitMQ client
+
+# --- API (services/api-py) ---
+fastapi==0.166.0
+uvicorn[standard]==0.56.0
+python-multipart==0.0.34  # file uploads
+sqlalchemy[asyncio]==2.1.10
+asyncpg==0.32.0           # Postgres driver
+alembic==1.20.1           # migrations
+pyjwt==2.15.1
+bcrypt==5.1.0
+boto3==1.44.22            # object storage (S3 API)
+python-dotenv==1.2.4
+numpy==2.5.5
+
+# --- Workers (worker/) ---
+modal==1.7.0              # runs the watermarking jobs on Modal
+
+# --- Watermarking on Modal (core/, modal_app/) ---
+# Same list as the Modal image in modal_app/app.py; keep the two in step.
+torch
+torchaudio
+torchvision
+scipy
+soundfile
+audioseal
+omegaconf
+timm==0.9.16
+einops
+safetensors
+huggingface_hub
+pillow
+pyyaml
+requests
+av
+opencv-python-headless
+pycocotools
+# The commit the benchmark used (VIDEOSEAL_COMMIT in core/embed.py)
+videoseal @ git+https://github.com/facebookresearch/videoseal.git@f12875a
