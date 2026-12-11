@@ -33,6 +33,7 @@ export type Lecture = {
   processingSeconds: number | null // upload stored -> ready (or failed)
   timings: Record<string, number> | null // seconds per processing stage
   watched?: boolean // for the caller
+  viewers?: number // students who have watched it (on the watch page only)
 }
 export type Video = Lecture
 

@@ -1,12 +1,15 @@
-import { ArrowLeft, ChevronLeft, ChevronRight, VideoOff } from 'lucide-react'
+import { ArrowLeft, ChevronLeft, ChevronRight, Eye, VideoOff } from 'lucide-react'
 import { Link, useParams } from 'react-router'
 import SecuredSeal from '@/components/brand/SecuredSeal'
 import EmptyState from '@/components/common/EmptyState'
 import LecturePlaylist from '@/components/course/LecturePlaylist'
+import LectureViewers from '@/components/course/LectureViewers'
 import VideoPlayer from '@/components/player/VideoPlayer'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useAuth } from '@/lib/auth'
 import { useBreadcrumbLabel } from '@/lib/breadcrumbs'
+import { canManageCourse } from '@/lib/courses'
 import { formatDate, formatDuration } from '@/lib/format'
 import type { Lecture as LectureType } from '@/lib/types'
 import { useApi } from '@/lib/useApi'
@@ -18,7 +21,11 @@ export default function Lecture() {
 }
 
 function Watch({ courseId, videoId }: { courseId: string; videoId: string }) {
-  const { data, error } = useApi<{ video: LectureType; course: { id: string; title: string } }>(
+  const { user } = useAuth()
+  const { data, error } = useApi<{
+    video: LectureType
+    course: { id: string; title: string; teacherId: string }
+  }>(
     `/videos/${videoId}`,
   )
   const { data: list } = useApi<{ videos: LectureType[] }>(`/courses/${courseId}/videos`)
@@ -64,6 +71,7 @@ function Watch({ courseId, videoId }: { courseId: string; videoId: string }) {
   const previous = playable[index - 1]
   const next = playable[index + 1]
   const lectureUrl = (l: LectureType) => `/courses/${courseId}/lectures/${l.id}`
+  const viewers = lecture.viewers ?? 0
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_22rem]">
@@ -78,6 +86,9 @@ function Watch({ courseId, videoId }: { courseId: string; videoId: string }) {
             </Link>
             {lecture.duration != null && <span>· {formatDuration(lecture.duration)}</span>}
             <span>· {formatDate(lecture.createdAt)}</span>
+            <span className="flex items-center gap-1">
+              · <Eye className="size-3.5" /> {viewers} {viewers === 1 ? 'viewer' : 'viewers'}
+            </span>
           </p>
         </div>
 
@@ -109,13 +120,19 @@ function Watch({ courseId, videoId }: { courseId: string; videoId: string }) {
         </div>
 
         {lecture.description && (
-          <p className="text-sm whitespace-pre-line">{lecture.description}</p>
+          <section className="rounded-xl bg-muted/50 p-4">
+            <h2 className="mb-1 text-sm font-semibold">About this lecture</h2>
+            <p className="text-sm whitespace-pre-line text-muted-foreground">{lecture.description}</p>
+          </section>
         )}
       </div>
 
-      {playable.length > 0 && (
-        <LecturePlaylist courseId={courseId} lectures={playable} currentId={lecture.id} />
-      )}
+      <div className="flex min-w-0 flex-col gap-4">
+        {playable.length > 0 && (
+          <LecturePlaylist courseId={courseId} lectures={playable} currentId={lecture.id} />
+        )}
+        {canManageCourse(user, course) && <LectureViewers videoId={lecture.id} />}
+      </div>
     </div>
   )
 }

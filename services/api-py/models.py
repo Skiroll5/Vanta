@@ -1,7 +1,7 @@
 """The tables, mapped to the schema created by the Alembic migrations in alembic/versions/."""
 import re
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 
 from sqlalchemy import Enum, ForeignKey, Integer, Text, UniqueConstraint, func, text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
@@ -123,6 +123,8 @@ def camel(row) -> dict:
     out = {}
     for key, value in row.items():
         if isinstance(value, datetime):
+            if value.tzinfo:  # timestamptz columns (video_views.first_seen) come back with a zone
+                value = value.astimezone(timezone.utc).replace(tzinfo=None)
             value = value.isoformat(timespec="milliseconds") + "Z"  # stored as UTC
         out[re.sub(r"_(\w)", lambda m: m[1].upper(), key)] = value
     return out

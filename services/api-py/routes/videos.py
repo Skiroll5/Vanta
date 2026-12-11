@@ -3,12 +3,12 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
-from sqlalchemy import delete, insert, select, update
+from sqlalchemy import delete, func, insert, select, update
 
 from auth import CurrentUser, current_user, require_role
 from bus import publish
 from db import DB
-from models import Course, Video, VideoView, camel
+from models import Course, User, Video, VideoView, camel
 from routes.courses import NOT_FOUND, can_manage, find_manageable, is_enrolled, to_uuid
 from routes.playback import allowed
 from schemas import UpdateVideoBody, VideoForm, parse
@@ -25,6 +25,10 @@ PUBLIC = ("id", "title", "description", "status", "progress_stage", "progress_do
 
 
 NOT_FOUND_VIDEO = HTTPException(404, "Video not found")
+
+# The students who have streamed a video (staff previews are not counted as viewers).
+STUDENT_VIEWS = (select(VideoView.video_id, VideoView.user_id, VideoView.first_seen)
+                 .join(User, User.id == VideoView.user_id).where(User.role == "student"))
 
 
 def video_tag(video_id) -> int:
@@ -119,8 +123,25 @@ async def get_video(video_id: str, user: CurrentUser, db: DB):
         raise NOT_FOUND_VIDEO
     watched = await db.scalar(
         select(VideoView.user_id).where(VideoView.video_id == vid, VideoView.user_id == user["id"]))
-    course = {"id": row.course_id, "title": row.course_title}
-    return {"video": public(video, watched is not None), "course": course}
+    views = STUDENT_VIEWS.where(VideoView.video_id == vid).subquery()
+    viewers = await db.scalar(select(func.count()).select_from(views))  # everyone may see how many
+    course = {"id": row.course_id, "title": row.course_title, "teacherId": row.teacher_id}
+    return {"video": public(video, watched is not None) | {"viewers": viewers}, "course": course}
+
+
+@lecture_router.get("/videos/{video_id}/viewers")
+async def list_viewers(video_id: str, user: CurrentUser, db: DB):
+    """Who has watched a lecture and when they first did. Only for the people who manage its course."""
+    vid = to_uuid(video_id)
+    teacher_id = vid and await db.scalar(
+        select(Course.teacher_id).join(Video, Video.course_id == Course.id).where(Video.id == vid))
+    if not teacher_id or not can_manage(user, teacher_id):
+        raise NOT_FOUND_VIDEO
+    views = STUDENT_VIEWS.where(VideoView.video_id == vid).subquery()
+    rows = await db.execute(
+        select(User.id, User.name, User.email, views.c.first_seen)
+        .join(views, views.c.user_id == User.id).order_by(views.c.first_seen.desc()))
+    return {"viewers": [camel(row._mapping) for row in rows]}
 
 
 async def find_video(db, id: str, video_id: str, user):
