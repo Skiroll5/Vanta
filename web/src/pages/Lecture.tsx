@@ -1,6 +1,5 @@
 import { ArrowLeft, ChevronLeft, ChevronRight, Eye, VideoOff } from 'lucide-react'
 import { Link, useParams } from 'react-router'
-import SecuredSeal from '@/components/brand/SecuredSeal'
 import EmptyState from '@/components/common/EmptyState'
 import LecturePlaylist from '@/components/course/LecturePlaylist'
 import LectureViewers from '@/components/course/LectureViewers'
@@ -92,31 +91,25 @@ function Watch({ courseId, videoId }: { courseId: string; videoId: string }) {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="flex items-center gap-2 text-sm text-muted-foreground">
-            <SecuredSeal />
-            This stream is invisibly watermarked to your account.
-          </p>
-          <div className="flex gap-2">
-            <Button
-              variant="outline"
-              disabled={!previous}
-              render={previous ? <Link to={lectureUrl(previous)} /> : undefined}
-              nativeButton={!previous}
-            >
-              <ChevronLeft />
-              Previous
-            </Button>
-            <Button
-              variant="outline"
-              disabled={!next}
-              render={next ? <Link to={lectureUrl(next)} /> : undefined}
-              nativeButton={!next}
-            >
-              Next
-              <ChevronRight />
-            </Button>
-          </div>
+        <div className="flex gap-2">
+          <Button
+            variant="outline"
+            disabled={!previous}
+            render={previous ? <Link to={lectureUrl(previous)} /> : undefined}
+            nativeButton={!previous}
+          >
+            <ChevronLeft />
+            Previous
+          </Button>
+          <Button
+            variant="outline"
+            disabled={!next}
+            render={next ? <Link to={lectureUrl(next)} /> : undefined}
+            nativeButton={!next}
+          >
+            Next
+            <ChevronRight />
+          </Button>
         </div>
 
         {lecture.description && (

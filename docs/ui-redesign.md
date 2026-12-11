@@ -59,9 +59,9 @@ The watermark/forensics design is unchanged. This plan is about the product arou
 Custom controls on top of hls.js (the native `<video>` without `controls`): play/pause, seek
 bar with buffered range, time, volume + mute, playback speed (0.75–2×), fullscreen; keyboard
 space/k, ←/→ 5 s, m, f; a big centre play button before start; spinner while buffering.
-A small **Secured by Vanta** seal in a corner and a line under the player: "This stream is
-watermarked to your account." The demo HUD (DEMO_HUD=true) shows the viewer's 16-cell A/B code with the current segment lit
-(a compact pill on a narrow player).
+A small **Secured by Vanta** seal in the top-right corner of the video (the only one on the
+lecture page). The demo HUD (DEMO_HUD=true) shows the viewer's 16-cell A/B code with the current
+segment lit (a compact pill on a narrow player).
 
 ### Investigation result card
 Status timeline (Uploaded → Analysing [stage x/y] → Result). Result: big verdict
