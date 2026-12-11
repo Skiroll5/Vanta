@@ -77,13 +77,10 @@ class Embedder:
     @modal.method()
     def embed_slice(self, job: str, index: int, first: int, count: int, tag: int, gain: float, has_audio: bool):
         """Generator: yields 1 after each video segment. Its files are on the Volume when it ends."""
-        import os
-
         from core import embed, hls
         from core.config import SEGMENT_SEC
         volume.reload()
         work = f"{JOBS}/{job}"
-        os.chdir("/opt/videoseal")
         for _ in embed.iter_embed_video(self.models, f"{work}/master", f"{work}/A_{index}.mp4",
                                         f"{work}/B_{index}.mp4", tag, start=first * SEGMENT_SEC,
                                         seconds=count * SEGMENT_SEC, first_segment=first, gain=gain):
