@@ -48,7 +48,13 @@ function Identified({ v }: { v: Verdict }) {
             </p>
           )}
         </div>
-        {v.posterior !== undefined && (
+        {/* With one candidate the probability is 1 by construction, so it would say nothing:
+            the evidence is then the match count alone. */}
+        {v.shortlist?.length === 1 ? (
+          <p className="max-w-36 text-right text-xs text-muted-foreground">
+            The only account that streamed this lecture
+          </p>
+        ) : v.posterior !== undefined && (
           <div className="text-right">
             <p className="text-2xl leading-none font-semibold text-protected-foreground tabular-nums">
               {(v.posterior * 100).toFixed(1)}%

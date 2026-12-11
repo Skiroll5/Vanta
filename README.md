@@ -1,6 +1,8 @@
 # Vanta
 
-A video platform that watermarks every viewer's stream so a leaked copy can be traced back to the account it came from.
+**Vanta Learn**, an e-learning platform whose lectures are *Secured by Vanta*: every viewer's stream is invisibly watermarked, so a leaked copy can be traced back to the account it came from.
+
+The UI and its user stories are described in [docs/ui-redesign.md](docs/ui-redesign.md).
 
 ## Stack
 
@@ -43,7 +45,9 @@ vanta/
 
 ## Courses and invitation codes
 
-A teacher creates a course; it gets a random invitation code (shown on the course page, can be regenerated). A student enters the code on the Courses page to join. Teachers see only their own courses, students only the ones they joined, admins all of them.
+A teacher (or an admin, on a teacher's behalf) creates a course; it gets a random invitation code (Students tab of the course, can be regenerated). Anyone can sign up, but only as a student; teachers and admins are created by an admin on the Users page. A student joins by entering the code (Courses → Join course), or the teacher adds them by email. Teachers see only their own courses, students only the ones they joined, admins all of them.
+
+Removing a student is a soft removal: they lose access at once, but their enrollment row (and so their watermark code) stays, so a leak of a lecture they watched can still be traced to them. If they come back they get the same code.
 
 ## Video upload pipeline
 
@@ -246,12 +250,16 @@ The browser only talks to the web app. Vite forwards anything under `/api` to th
 
 Created by `uv run python seed.py` (in `services/api-py`). Local development only.
 
-| Email | Password | Role |
-|---|---|---|
-| admin@vanta.local | password | admin |
-| teacher@vanta.local | password | teacher |
-| student1@vanta.local | password | student |
-| student2@vanta.local | password | student |
+| Name | Email | Password | Role |
+|---|---|---|---|
+| Ada Admin | admin@vanta.local | password | admin |
+| Theo Teacher | teacher@vanta.local | password | teacher |
+| Sam Student | student1@vanta.local | password | student |
+| Stella Student | student2@vanta.local | password | student |
+
+To simulate a leak, let an account watch a lecture, then record it as that account (needs ffmpeg):
+`.\scripts\record-leak.ps1 -Email student1@vanta.local -Course "<course title>" -Video "<lecture title>"`,
+and upload the file under Investigations.
 
 pgAdmin is at http://localhost:5050 (`admin@example.com` / `admin_dev`). To connect it to the database, use host `postgres` (the service name, not `localhost`), port `5432`, database `vanta`, user `vanta`, password `vanta_dev`.
 

@@ -37,6 +37,12 @@ export default function VideoPlayer({ videoId }: { videoId: string }) {
     idleTimer.current = window.setTimeout(() => setIdle(true), HIDE_AFTER_MS)
   }
 
+  // Keep the keys working after a click: the big play button removes itself, which would drop the
+  // focus to the page.
+  function focusPlayer() {
+    wrapper.current?.focus({ preventScroll: true })
+  }
+
   const actions: PlayerActions = {
     togglePlay() {
       const el = video.current
@@ -107,7 +113,10 @@ export default function VideoPlayer({ videoId }: { videoId: string }) {
       <video
         ref={video}
         playsInline
-        onClick={actions.togglePlay}
+        onClick={() => {
+          actions.togglePlay()
+          focusPlayer()
+        }}
         onDoubleClick={actions.toggleFullscreen}
         className="size-full object-contain"
       />
@@ -119,7 +128,10 @@ export default function VideoPlayer({ videoId }: { videoId: string }) {
         <button
           type="button"
           aria-label="Play"
-          onClick={actions.togglePlay}
+          onClick={() => {
+            actions.togglePlay()
+            focusPlayer()
+          }}
           className="absolute inset-0 m-auto flex size-16 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition-transform outline-none hover:scale-105 focus-visible:ring-3 focus-visible:ring-white/70"
         >
           <Play className="size-7 translate-x-0.5 fill-current" />

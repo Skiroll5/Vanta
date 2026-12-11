@@ -46,7 +46,9 @@ function InvestigationForm({
   const [progress, setProgress] = useState<number | null>(null) // null: not uploading
   const [error, setError] = useState('')
 
-  const targetCourse = courseId ?? chosenCourse
+  // With only one course there is nothing to choose.
+  const onlyCourse = courses?.length === 1 ? courses[0].id : null
+  const targetCourse = courseId ?? chosenCourse ?? onlyCourse
   const uploading = progress !== null
 
   async function submit(e: FormEvent) {
@@ -82,7 +84,7 @@ function InvestigationForm({
         <div className="flex flex-col gap-1.5">
           <Label>Course</Label>
           <Select
-            value={chosenCourse}
+            value={targetCourse}
             onValueChange={setChosenCourse}
             items={courses?.map((c) => ({ value: c.id, label: c.title }))}
             disabled={uploading}
