@@ -7,6 +7,7 @@ import asyncio
 import logging
 
 import bus
+import logs
 import modal_runner
 
 log = logging.getLogger("forensic")
@@ -27,14 +28,14 @@ async def handle(message: dict):
     try:
         result = await asyncio.to_thread(modal_runner.run_forensic, job, progress)  # off the event loop
     except Exception as error:  # any failure: tell the API, so the case never stays on "processing"
-        log.exception("forensic failed for %s", case_id)
+        log.exception("forensic failed", extra={"case_id": case_id})
         await bus.publish("events", "case.failed", {"case_id": case_id, "error": str(error)[:300]})
         return  # returning acks the message: no retry
-    log.info("case %s analysed, timings %s", case_id, result["timings"])
+    log.info("case analysed", extra={"case_id": case_id, "timings": result["timings"]})
     done = {"case_id": case_id, "evidence": result["evidence"], "timings": result["timings"]}
     await bus.publish("events", "case.done", done)
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO)
+    logs.setup()
     asyncio.run(bus.consume("forensic", handle))

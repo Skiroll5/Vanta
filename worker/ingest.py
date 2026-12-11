@@ -7,6 +7,7 @@ import asyncio
 import logging
 
 import bus
+import logs
 import modal_runner
 
 RENDITION = "720p"
@@ -28,15 +29,15 @@ async def handle(message: dict):
     try:
         result = await asyncio.to_thread(modal_runner.run, job, progress)  # off the event loop
     except Exception as error:  # any failure: tell the API, so the page never stays on "processing"
-        log.exception("ingest failed for %s", video_id)
+        log.exception("ingest failed", extra={"video_id": video_id})
         await bus.publish("events", "video.failed", {"video_id": video_id, "error": str(error)[:300]})
         return  # returning acks the message: no retry
     report = result["report"] | {"timings": result["timings"]}  # seconds per stage, stored with the report
-    log.info("video %s ready, timings %s", video_id, result["timings"])
+    log.info("video ready", extra={"video_id": video_id, "timings": result["timings"]})
     ready = {"video_id": video_id, "rendition": RENDITION, "segments": result["segments"], "report": report}
     await bus.publish("events", "video.ready", ready)
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO)
+    logs.setup()
     asyncio.run(bus.consume("ingest", handle))

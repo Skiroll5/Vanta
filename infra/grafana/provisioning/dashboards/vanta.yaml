@@ -1,0 +1,7 @@
+apiVersion: 1
+providers:
+  - name: vanta
+    folder: Vanta
+    type: file
+    options:
+      path: /etc/grafana/dashboards  # infra/grafana/dashboards

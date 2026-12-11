@@ -15,18 +15,22 @@ The UI and its user stories are described in [docs/ui-redesign.md](docs/ui-redes
 | Storage | SeaweedFS S3 API (Docker locally, a VPS for the demo) |
 | Worker (`worker/`) | Python (uv), aio-pika; a thin bridge between RabbitMQ and Modal |
 | Modal app (`modal_app/`, `core/`) | Python; watermarks videos on GPUs, and reads watermarks back from leaked recordings |
+| Containers | Docker Compose: one container per program (API, two workers, web app on nginx) next to the databases and queue |
+| Logs | Grafana, Loki and Alloy: every container's output in one place, the app's as JSON lines |
 
 ## Repository layout
 
 ```
 vanta/
-├── docker-compose.yml        Postgres, pgAdmin, RabbitMQ, SeaweedFS
+├── docker-compose.yml        everything: Postgres, pgAdmin, RabbitMQ, SeaweedFS, the app, Grafana/Loki/Alloy
 ├── infra/rabbitmq/           definitions.json (exchanges and queues), rabbitmq.conf
+├── infra/loki/, infra/alloy/ Loki's config; Alloy's pipeline (Docker logs -> Loki)
+├── infra/grafana/            the Loki data source and the "Vanta Learn" dashboard, loaded at start-up
 ├── infra/seaweedfs/          s3.json (local dev S3 key and secret)
 ├── infra/vps/                SeaweedFS-only compose file for the VPS (not deployed from here)
 ├── modal_app/app.py          the Modal app `vanta` (ingest generator, GPU Embedder, forensic)
 ├── core/                     watermark embed / package code that runs on Modal
-├── web/                      React app
+├── web/                      React app (Dockerfile + nginx.conf: built, then served by nginx)
 │   └── src/
 │       ├── components/       AppShell, Sidebar, route guards, course cards, ui/ (shadcn)
 │       ├── config/nav.ts     sidebar menu and who may see each item
@@ -38,9 +42,10 @@ vanta/
 │   ├── main.py, auth.py      app startup, login and the current_user / require_role checks
 │   ├── models.py, db.py      tables and the database session; seed.py adds the dev users
 │   ├── codebook.py           per-person watermark codes; verdict.py decides who leaked
-│   └── bus.py, storage.py    RabbitMQ and S3; video_events.py, case_events.py apply worker events
-├── worker/                   Python bridge (bus.py, modal_runner.py, ingest.py, forensic.py)
-└── start.cmd                 local only (git-ignored): starts Docker, the API, both workers and the web app
+│   ├── bus.py, storage.py    RabbitMQ and S3; video_events.py, case_events.py apply worker events
+│   └── logs.py               JSON log lines (the worker has the same file)
+├── worker/                   Python bridge (bus.py, modal_runner.py, ingest.py, forensic.py); one image, two containers
+└── start.cmd                 local only (git-ignored): `docker compose up -d --build`, optionally after a Modal deploy
 ```
 
 ## Courses and invitation codes
@@ -117,28 +122,15 @@ worker <-- progress, evidence; publishes case.progress / case.done / case.failed
 5. On `case.done` the API (`case_events.py`) takes the videos of the course whose tag (`video_tag`) equals the evidence tag, then the people with a code in the course (enrolled students, plus teachers or admins in `staff_codes`) who have a `video_views` row for one of those videos, and scores their codes (`codebook.code_for`). The tag only narrows the shortlist (it has 16 values, so two videos can share one); the codes decide who is named. If no video has that tag, or nobody streamed one, the case ends `INCONCLUSIVE` with a short reason (not failed).
 6. **Verdict rule** (`services/api/verdict.py`): a person is named (`IDENTIFIED`) only if the best candidate's posterior probability is at least 0.95 and the best and runner-up codes differ in at least 3 code positions that were actually observed in the leak (`K_MIN`), and the best code also matches the hard A/B reading of at least 80% of the observed positions (`MIN_MATCH`, 13 of 16). That last check is absolute: the posterior only compares candidates with each other, so without it a leak from someone not on the list (a removed student) would be pinned on whoever fits least badly. Otherwise the result is `INCONCLUSIVE` and only the shortlist is shown: it is better to name nobody than to accuse the wrong student. The verdict also stores the matched video titles and when the named person first streamed them.
 
-Run the forensic worker (needs Modal credentials and a deployed `vanta` app, see above):
-
-```powershell
-cd worker
-uv run --env-file .env python forensic.py
-```
-
-On Windows, deploy Modal with UTF-8 forced: `$env:PYTHONUTF8=1; $env:PYTHONIOENCODING="utf-8"; uv run --project worker modal deploy modal_app/app.py`.
+The forensic worker runs as the `forensic` container; it needs Modal credentials and a deployed `vanta` app (see Worker setup).
 
 ## Prerequisites
 
-- Node.js 24 or newer (web app)
-- [uv](https://docs.astral.sh/uv/) (installs Python and the packages for the API and the worker)
-- Docker Desktop, running
+- Docker Desktop, running (it runs everything)
+- [uv](https://docs.astral.sh/uv/) and the root `.venv` (`uv venv --python 3.12`, then `uv pip install -r requirements.txt`): for the Modal CLI and the editor
+- Node.js 24 or newer: only to run the web app with Vite while working on it (see Running it)
 
 ## First-time setup
-
-From the repository root:
-
-```powershell
-docker compose up -d
-```
 
 Create the environment files by copying the examples:
 
@@ -149,7 +141,7 @@ Copy-Item web/.env.example web/.env
 
 Then edit `services/api/.env`:
 
-- `DATABASE_URL=postgres://vanta:vanta_dev@localhost:5432/vanta` (the values from `docker-compose.yml`)
+- `DATABASE_URL=postgres://vanta:vanta_dev@localhost:5432/vanta` (the values from `docker-compose.yml`). Inside Docker the API uses host `postgres` instead: `docker-compose.yml` sets `DATABASE_URL` and `RABBITMQ_URL` for the containers, and takes the rest from the `.env` files.
 - `JWT_SECRET=` and `WATERMARK_SEED=`: two different long random strings. Generate each with:
 
 ```powershell
@@ -160,34 +152,25 @@ python -c "import secrets; print(secrets.token_hex(32))"
 
 The RabbitMQ and S3 values in the example match `docker-compose.yml` and `infra/seaweedfs/s3.json`.
 
+Start everything (the API creates the tables when it starts), then add the dev users:
+
+```powershell
+docker compose up -d --build
+docker compose exec api python seed.py
+```
+
 Create the bucket once (SeaweedFS starts empty):
 
 ```powershell
 echo "s3.bucket.create -name vanta" | docker compose exec -T seaweedfs weed shell
 ```
 
-Install packages, create the tables and add the dev users:
-
-```powershell
-cd services/api
-uv sync
-uv run alembic upgrade head
-uv run python seed.py
-```
-
-```powershell
-cd ../../web
-npm install
-```
-
 ## Worker setup (video processing)
 
-ffmpeg is not needed locally (Modal does the work). The worker needs Modal credentials: run `modal token set` once (writes `~/.modal.toml`) or set `MODAL_TOKEN_ID` and `MODAL_TOKEN_SECRET`.
+ffmpeg is not needed locally (Modal does the work). The workers need Modal credentials: run `modal token set` once, which writes `~/.modal.toml`; `docker-compose.yml` mounts that file into both worker containers (read-only).
 
 ```powershell
-cd worker
-Copy-Item .env.example .env
-uv sync
+Copy-Item worker/.env.example worker/.env
 ```
 
 ### Modal app (once, and after every change to `modal_app/` or `core/`)
@@ -196,8 +179,10 @@ Modal must reach the bucket over the internet, so `S3_ENDPOINT` here is the VPS 
 
 ```powershell
 modal secret create vanta-s3 S3_ENDPOINT=https://s3.vantaseal.it S3_ACCESS_KEY=... S3_SECRET_KEY=... S3_BUCKET=vanta
-modal deploy modal_app/app.py
+start.cmd deploy
 ```
+
+`start.cmd deploy` runs `modal deploy modal_app/app.py` with the root `.venv` and UTF-8 forced (Modal prints Unicode), then starts the containers.
 
 The API and the bucket the worker's jobs use must be the same bucket, so for the demo set the API's `S3_*` variables to the same VPS endpoint and key.
 
@@ -212,39 +197,51 @@ Modal runs in the cloud, so the bucket must be reachable from the internet. On t
 
 S3 requests are signed (SigV4), so the secret key itself never travels; HTTPS keeps the video data private.
 
-RabbitMQ (management UI http://localhost:15672, login `vanta` / `vanta_dev`) starts with `docker compose up -d`. The queues `ingest`, `forensic`, `api.events` and `dead-letter` are created from `infra/rabbitmq/definitions.json`.
+RabbitMQ (management UI http://localhost:15672, login `vanta` / `vanta_dev`) starts with the rest. The queues `ingest`, `forensic`, `api.events` and `dead-letter` are created from `infra/rabbitmq/definitions.json`.
 
 ## Running it
 
-`start.cmd` (local, git-ignored) does all of this in one go: it starts Docker and opens one window per program. By hand it is four terminals:
-
-API (http://localhost:3001, interactive docs at http://localhost:3001/docs):
-
 ```powershell
-cd services/api
-uv run uvicorn main:app --reload --port 3001
+docker compose up -d --build
 ```
 
-Web app (http://localhost:5173):
+(`start.cmd` does the same.) It builds the images that changed and replaces their containers, so after a code change the old API or worker is never left running next to the new one. The API applies pending migrations when it starts.
+
+| What | Where |
+|---|---|
+| Web app | http://localhost:5173 |
+| API | http://localhost:3001 (interactive docs: http://localhost:3001/docs) |
+| Grafana (logs) | http://localhost:3000, no login |
+| Alloy (the log pipeline) | http://localhost:12345 |
+| RabbitMQ | http://localhost:15672 |
+| pgAdmin | http://localhost:5050 |
+
+The browser only talks to the web app: nginx serves the built React app and forwards anything under `/api` to the API (`web/nginx.conf`), so there is no CORS setup.
+
+To work on the web app with instant reloads, stop its container and use Vite, which forwards `/api` the same way (`web/vite.config.ts`, `API_PROXY_TARGET` in `web/.env`):
 
 ```powershell
+docker compose stop web
 cd web
+npm install
 npm run dev
 ```
 
-Ingest worker and forensic worker (one terminal each; UTF-8 because Modal prints Unicode):
+## Logs (Grafana, Loki, Alloy)
 
-```powershell
-cd worker
-$env:PYTHONUTF8=1; uv run --env-file .env python ingest.py
+- **Containers** write their logs to stdout; Docker keeps them.
+- **Alloy** (`infra/alloy/config.alloy`) asks Docker for this project's containers, reads their logs and labels each line with its compose service (`api`, `ingest`, `forensic`, `web`, `postgres`, ...).
+- **Loki** (`infra/loki/config.yaml`) stores the lines for a week.
+- **Grafana** opens on the provisioned "Vanta Learn" dashboard (`infra/grafana/`): log volume per service, errors and warnings, RabbitMQ messages per type, API responses by status, upload and investigation times, verdicts, and the lines themselves.
+
+The API and the workers log one JSON object per line (`logs.py`): `level`, `logger`, `msg` and fields such as `video_id`, `case_id`, `type` (the RabbitMQ message) or `timings`. Alloy turns `level` into a label. Every message published or handled through RabbitMQ is logged with its video or case id (`bus.py`; progress messages only at DEBUG), so typing an id into the dashboard's Search box shows one upload or investigation going through the API, RabbitMQ and the worker. In Grafana's Explore, for example:
+
+```
+{service=~"api|ingest"} | json | video_id="<id>"
+{service="forensic"} | json | msg="case analysed" | line_format "{{.case_id}} {{.timings_total}} s"
 ```
 
-```powershell
-cd worker
-$env:PYTHONUTF8=1; uv run --env-file .env python forensic.py
-```
-
-The browser only talks to the web app. Vite forwards anything under `/api` to the API (see `web/vite.config.ts`), so there is no CORS setup.
+`docker compose logs -f api ingest forensic` shows the same lines in a terminal.
 
 ## Dev accounts
 
@@ -275,15 +272,14 @@ pgAdmin is at http://localhost:5050 (`admin@example.com` / `admin_dev`). To conn
 
 | Where | Command | What it does |
 |---|---|---|
-| `services/api` | `uv run alembic revision --autogenerate -m "..."` | Write a new migration after editing `models.py` |
-| `services/api` | `uv run alembic upgrade head` | Apply pending migrations |
-| `services/api` | `uv run python seed.py` | Insert the dev users (safe to run twice) |
+| root | `docker compose up -d --build` | Start everything, rebuilding what changed |
+| root | `docker compose logs -f api ingest forensic` | Follow the app's logs |
+| `services/api` | `..\..\.venv\Scripts\alembic revision --autogenerate -m "..."` | Write a new migration after editing `models.py` (the container applies it when it starts) |
+| root | `docker compose exec api python seed.py` | Insert the dev users (safe to run twice) |
+| root | `docker compose down` | Stop the containers (data is kept in volumes) |
 | `services/api` | `uv run ruff check .` | Lint |
 | `web` | `npx tsc -b` | Type-check |
 | `web` | `npm run lint` | Lint |
-| `worker` | `uv run --env-file .env python ingest.py` | Start the ingest worker |
-| `worker` | `uv run --env-file .env python forensic.py` | Start the forensic worker |
-| root | `docker compose down` | Stop the containers (data is kept in volumes) |
 
 ## Known limits (proof of concept)
 
@@ -291,8 +287,8 @@ pgAdmin is at http://localhost:5050 (`admin@example.com` / `admin_dev`). To conn
 - The sidebar layout is desktop-first.
 - There are no automated tests yet.
 - Files live in an S3 bucket (SeaweedFS) behind `services/api/storage.py`; there is no reverse proxy in the repo (Caddy for the VPS is described, not configured), and the dev key and secret are in git.
-- The API plays the catalog role; there is no separate catalog service, no realtime/SSE service (the page polls) and no Grafana/Loki logging.
+- The API plays the catalog role; there is no separate catalog service and no realtime/SSE service (the page polls).
+- Logs only: no metrics (Prometheus) or traces, and no alerting in Grafana. Grafana opens without a login, which is fine only on a local machine.
 - Forensics: any failure marks the case `failed` (no retry); the verdict is only as good as the leak (very short or heavily damaged recordings give `INCONCLUSIVE`).
 - Future work (production version of playback): Caddy `forward_auth` to the API plus a CDN edge in front of the segments, instead of the API streaming every segment itself.
 - Worker: Modal is the only processing backend (no local CPU/torch path). Any processing error marks the video `failed` (no retry); there is no outbox, backoff or cleanup of old files in the bucket.
-- The API, web app and worker have no Dockerfiles; they run directly on the host.

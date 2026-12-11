@@ -7,19 +7,20 @@ forensic cases (it decides who leaked from what Modal measured).
 
 ```
 cp .env.example .env        # then fill in DATABASE_URL, JWT_SECRET and WATERMARK_SEED
-uv sync
-uv run uvicorn main:app --reload --port 3001
+docker compose up -d --build api   # from the repository root; see the Dockerfile
 ```
 
-The web app reaches it through the Vite proxy (`/api` → `http://localhost:3001`).
+The container applies pending migrations, then starts uvicorn on port 3001. The web app reaches it
+through nginx in the web container, or the Vite proxy in development (`/api` → `http://localhost:3001`).
 Interactive docs: http://localhost:3001/docs
 
 ## Database
 
 The schema is managed with Alembic (`alembic/versions/`).
 
-- Fresh database: `uv run alembic upgrade head`, then `uv run python seed.py` for the demo users.
-- After changing `models.py`: `uv run alembic revision --autogenerate -m "what changed"`.
+- Fresh database: the container migrates it; then `docker compose exec api python seed.py` for the demo users.
+- After changing `models.py`, from this folder with the root venv (Postgres is published on localhost:5432):
+  `..\..\.venv\Scripts\alembic revision --autogenerate -m "what changed"`, then rebuild the container.
 
 ## Files
 
@@ -29,6 +30,7 @@ The schema is managed with Alembic (`alembic/versions/`).
 - `schemas.py` request bodies and their messages; `models.py` tables; `db.py` session
 - `codebook.py` the per-person watermark codes; `verdict.py` the rule that names (or doesn't name) a leaker
 - `bus.py` RabbitMQ; `storage.py` S3; `video_events.py` and `case_events.py` apply worker events to the database
+- `logs.py` one JSON object per log line (uvicorn's lines too), which Alloy ships to Loki
 
 ## Endpoints
 

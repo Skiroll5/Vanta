@@ -14,6 +14,20 @@ MAX_ATTEMPTS = 3  # the queue also sets x-delivery-limit=3
 _channel = None
 
 
+def _fields(envelope: dict) -> dict:
+    """Log fields for a message: its type and the video or case it is about, to follow one job in Grafana.
+
+    Progress messages (several a second during a job) are logged at DEBUG, so not shown by default.
+    """
+    data = envelope["data"]
+    ids = {key: data[key] for key in ("video_id", "case_id") if key in data}
+    return {"type": envelope["type"], **ids}
+
+
+def _level(envelope: dict) -> int:
+    return logging.DEBUG if envelope["type"].endswith(".progress") else logging.INFO
+
+
 async def _get_channel():
     global _channel
     if _channel is None or _channel.is_closed:
@@ -31,6 +45,7 @@ async def publish(exchange: str, routing_key: str, data: dict):
     )
     target = await (await _get_channel()).get_exchange(exchange, ensure=False)
     await target.publish(message, routing_key=routing_key)
+    log.log(_level(envelope), "message published", extra=_fields(envelope))
 
 
 async def consume(queue_name: str, handler):
@@ -54,10 +69,11 @@ async def consume(queue_name: str, handler):
             try:
                 await handler(envelope)
                 await message.ack()
+                log.log(_level(envelope), "message handled", extra=_fields(envelope))
                 failures.pop(envelope["id"], None)
             except Exception:
                 attempt = failures[envelope["id"]] = failures.get(envelope["id"], 0) + 1
-                log.exception("handler failed (attempt %d)", attempt)
+                log.exception("handler failed (attempt %d)", attempt, extra=_fields(envelope))
                 if attempt >= MAX_ATTEMPTS:
                     del failures[envelope["id"]]
                 await message.nack(requeue=attempt < MAX_ATTEMPTS)

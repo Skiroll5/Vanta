@@ -8,11 +8,13 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
 import auth
+import logs
 from bus import consume
 from case_events import handle_case_event
 from routes import cases, courses, playback, users, videos
 from video_events import handle_video_event
 
+logs.setup()  # JSON lines on stdout, uvicorn's own lines included (logs.py)
 log = logging.getLogger("api")
 
 

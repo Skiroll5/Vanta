@@ -1,3 +1,4 @@
+import logging
 from uuid import UUID
 
 import numpy as np
@@ -8,6 +9,8 @@ from db import Session
 from models import Case, Enrollment, StaffCode, User, Video, VideoView
 from routes.videos import video_tag
 from verdict import verdict
+
+log = logging.getLogger("cases")
 
 
 async def decide(db, course_id, evidence: dict) -> dict:
@@ -73,8 +76,10 @@ async def handle_case_event(message: dict):
             }
         elif kind == "case.done":
             course_id = await db.scalar(select(Case.course_id).where(Case.id == case_id))
-            changes = {"status": "done", "verdict": await decide(db, course_id, data["evidence"]),
-                       "timings": data.get("timings"), "finished_at": func.now()}
+            decision = await decide(db, course_id, data["evidence"])
+            log.info("case decided", extra={"case_id": str(case_id), "verdict": decision["verdict"]})
+            changes = {"status": "done", "verdict": decision, "timings": data.get("timings"),
+                       "finished_at": func.now()}
         elif kind == "case.failed":
             changes = {"status": "failed", "error": data["error"], "finished_at": func.now()}
         else:
