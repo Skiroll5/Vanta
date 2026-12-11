@@ -54,16 +54,17 @@ async def validation_error(request: Request, exc: RequestValidationError):
     return JSONResponse({"error": message}, status_code=400)  # 400, not FastAPI's default 422
 
 
-@app.get("/health")
+@app.get("/health", tags=["health"])
 async def health():
     return {"status": "ok"}
 
 
-app.include_router(auth.router)
-app.include_router(users.router)
-app.include_router(courses.router, prefix="/courses")
-app.include_router(videos.router, prefix="/courses")
-app.include_router(videos.lecture_router)
-app.include_router(cases.router, prefix="/courses")
-app.include_router(cases.all_router)
-app.include_router(playback.router)
+# tags group the endpoints in the Swagger docs (/docs)
+app.include_router(auth.router, tags=["auth"])
+app.include_router(users.router, tags=["users"])
+app.include_router(courses.router, prefix="/courses", tags=["courses"])
+app.include_router(videos.router, prefix="/courses", tags=["videos"])
+app.include_router(videos.lecture_router, tags=["videos"])
+app.include_router(cases.router, prefix="/courses", tags=["cases"])
+app.include_router(cases.all_router, tags=["cases"])
+app.include_router(playback.router, tags=["playback"])
