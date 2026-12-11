@@ -2,24 +2,29 @@ import os
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
-from sqlalchemy import insert, select
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
+from sqlalchemy import delete, insert, select, update
 
 from auth import CurrentUser, current_user, require_role
 from bus import publish
 from db import DB
-from models import Video, camel
-from routes.courses import NOT_FOUND, find_manageable, is_enrolled, to_uuid
-from schemas import VideoForm, parse
-from storage import save_raw
+from models import Course, Video, VideoView, camel
+from routes.courses import NOT_FOUND, can_manage, find_manageable, is_enrolled, to_uuid
+from routes.playback import allowed
+from schemas import UpdateVideoBody, VideoForm, parse
+from storage import delete_in_background, save_raw, video_prefixes
 
 router = APIRouter(dependencies=[Depends(current_user)])
+lecture_router = APIRouter(dependencies=[Depends(current_user)])  # mounted without the /courses prefix
 
 MAX_SIZE = 1024**3  # 1 GB
 
 # What the API shows of a video (not the storage key, the segments or the report).
-PUBLIC = ("id", "title", "status", "progress_stage", "progress_done", "progress_total",
+PUBLIC = ("id", "title", "description", "status", "progress_stage", "progress_done", "progress_total",
           "error", "created_at")
+
+
+NOT_FOUND_VIDEO = HTTPException(404, "Video not found")
 
 
 def video_tag(video_id) -> int:
@@ -27,8 +32,10 @@ def video_tag(video_id) -> int:
     return int(str(video_id)[:2], 16) % 16
 
 
-def public(video) -> dict:
-    return camel({name: getattr(video, name) for name in PUBLIC})
+def public(video, watched=False) -> dict:
+    """The video as JSON. duration is the sum of the segment lengths (null until it is processed)."""
+    duration = sum(length for _start, length in video.segments) if video.segments else None
+    return camel({name: getattr(video, name) for name in PUBLIC} | {"duration": duration, "watched": watched})
 
 
 @router.post("/{id}/videos", status_code=201, dependencies=[require_role("admin", "teacher")])
@@ -37,6 +44,7 @@ async def upload_video(
     user: CurrentUser,
     db: DB,
     title: Annotated[str | None, Form()] = None,
+    description: Annotated[str | None, Form()] = None,
     file: Annotated[UploadFile | None, File()] = None,
 ):
     # FastAPI has already spooled the upload to a temp file at this point; we check the
@@ -44,7 +52,7 @@ async def upload_video(
     course = await find_manageable(db, id, user)
     if not course:
         raise NOT_FOUND
-    form = parse(VideoForm, title=title)
+    form = parse(VideoForm, title=title, description=description or "")
     if not file or not (file.content_type or "").startswith("video/"):
         raise HTTPException(400, "Upload a video file")
     if file.size > MAX_SIZE:
@@ -53,7 +61,8 @@ async def upload_video(
     video_id = uuid.uuid4()
     raw_key = await save_raw(video_id, file.file, os.path.splitext(file.filename or "")[1])
     video = await db.scalar(
-        insert(Video).values(id=video_id, course_id=course.id, title=form.title, raw_key=raw_key)
+        insert(Video).values(id=video_id, course_id=course.id, title=form.title,
+                             description=form.description, raw_key=raw_key)
         .returning(Video)
     )
     await db.commit()
@@ -77,5 +86,67 @@ async def list_videos(id: str, user: CurrentUser, db: DB):
     query = select(Video).where(Video.course_id == course_id).order_by(Video.created_at)
     if not course:
         query = query.where(Video.status == "ready")
-    videos = await db.scalars(query)
-    return {"videos": [public(v) for v in videos]}
+    videos = (await db.scalars(query)).all()
+    # one query for everything the caller has streamed in this course
+    seen = set(await db.scalars(
+        select(VideoView.video_id).join(Video, Video.id == VideoView.video_id)
+        .where(Video.course_id == course_id, VideoView.user_id == user["id"])))
+    return {"videos": [public(v, v.id in seen) for v in videos]}
+
+
+@lecture_router.get("/videos/{video_id}")
+async def get_video(video_id: str, user: CurrentUser, db: DB):
+    """One lecture and its course, for the watch page."""
+    vid = to_uuid(video_id)
+    row = vid and (await db.execute(
+        select(Video, Course.id.label("course_id"), Course.title.label("course_title"), Course.teacher_id)
+        .join(Course, Course.id == Video.course_id).where(Video.id == vid)
+    )).one_or_none()
+    if not row:
+        raise NOT_FOUND_VIDEO
+    video = row.Video
+    # managers see any status, students only finished videos of a course they are in
+    manager = can_manage(user, row.teacher_id)
+    student = (user["role"] == "student" and video.status == "ready"
+               and await is_enrolled(db, row.course_id, user["id"]))
+    if not manager and not student:
+        raise NOT_FOUND_VIDEO
+    watched = await db.scalar(
+        select(VideoView.user_id).where(VideoView.video_id == vid, VideoView.user_id == user["id"]))
+    course = {"id": row.course_id, "title": row.course_title}
+    return {"video": public(video, watched is not None), "course": course}
+
+
+async def find_video(db, id: str, video_id: str, user):
+    """A video of a course the user manages, or 404."""
+    course = await find_manageable(db, id, user)
+    vid = to_uuid(video_id)
+    video = course and vid and await db.scalar(
+        select(Video).where(Video.id == vid, Video.course_id == course.id))
+    if not video:
+        raise NOT_FOUND_VIDEO
+    return video
+
+
+@router.patch("/{id}/videos/{video_id}", dependencies=[require_role("admin", "teacher")])
+async def update_video(id: str, video_id: str, body: UpdateVideoBody, user: CurrentUser, db: DB):
+    video = await find_video(db, id, video_id, user)
+    changes = {k: getattr(body, k) for k in body.model_fields_set if getattr(body, k) is not None}
+    if changes:
+        await db.execute(update(Video).where(Video.id == video.id).values(**changes))
+        await db.commit()
+        await db.refresh(video)
+    return {"video": public(video)}
+
+
+@router.delete("/{id}/videos/{video_id}", status_code=204, dependencies=[require_role("admin", "teacher")])
+async def delete_video(id: str, video_id: str, user: CurrentUser, db: DB):
+    video = await find_video(db, id, video_id, user)
+    if video.status in ("uploaded", "processing"):  # the worker is still writing its files
+        raise HTTPException(409, "Wait until processing finishes")
+    await db.execute(delete(Video).where(Video.id == video.id))  # video_views cascade
+    await db.commit()
+    for key in [k for k in allowed if k[1] == str(video.id)]:  # stop streaming right away, not in 60 s
+        del allowed[key]
+    delete_in_background(video_prefixes(video.id))
+    return Response(status_code=204)

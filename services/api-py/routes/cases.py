@@ -8,17 +8,22 @@ from sqlalchemy import insert, select
 from auth import CurrentUser, current_user, require_role
 from bus import publish
 from db import DB
-from models import Case, Video, VideoView, camel
+from models import Case, Course, User, Video, VideoView, camel
 from routes.courses import NOT_FOUND, find_manageable
 from storage import save_leak
 
 router = APIRouter(dependencies=[Depends(current_user), require_role("admin", "teacher")])
+all_router = APIRouter(dependencies=[Depends(current_user), require_role("admin", "teacher")])  # no prefix
 
 MAX_SIZE = 1024**3  # 1 GB
 
 # What the API shows of a case (not the storage key).
-PUBLIC = ("id", "status", "progress_stage", "progress_done", "progress_total", "verdict", "error",
+PUBLIC = ("id", "filename", "status", "progress_stage", "progress_done", "progress_total", "verdict", "error",
           "created_at")
+
+
+def public(case, opener: str) -> dict:
+    return camel({name: getattr(case, name) for name in PUBLIC} | {"opened_by": opener})
 
 
 @router.post("/{id}/cases", status_code=201)
@@ -42,13 +47,15 @@ async def open_case(id: str, user: CurrentUser, db: DB, file: Annotated[UploadFi
     case_id = uuid.uuid4()
     leak_key = await save_leak(case_id, file.file, os.path.splitext(file.filename or "")[1])
     case = await db.scalar(
-        insert(Case).values(id=case_id, course_id=course.id, created_by=user["id"], leak_key=leak_key)
+        insert(Case).values(id=case_id, course_id=course.id, created_by=user["id"], leak_key=leak_key,
+                            filename=file.filename)
         .returning(Case)
     )
+    opener = await db.scalar(select(User.name).where(User.id == user["id"]))
     await db.commit()
     # Modal only gets the file: no roster, no codes, no tag.
     await publish("commands", "forensic.case", {"case_id": str(case_id), "leak_key": leak_key})
-    return {"case": camel({name: getattr(case, name) for name in PUBLIC})}
+    return {"case": public(case, opener)}
 
 
 @router.get("/{id}/cases")
@@ -56,5 +63,19 @@ async def list_cases(id: str, user: CurrentUser, db: DB):
     course = await find_manageable(db, id, user)
     if not course:
         raise NOT_FOUND
-    cases = await db.scalars(select(Case).where(Case.course_id == course.id).order_by(Case.created_at.desc()))
-    return {"cases": [camel({name: getattr(c, name) for name in PUBLIC}) for c in cases]}
+    rows = await db.execute(
+        select(Case, User.name).join(User, User.id == Case.created_by)
+        .where(Case.course_id == course.id).order_by(Case.created_at.desc()))
+    return {"cases": [public(case, opener) for case, opener in rows]}
+
+
+@all_router.get("/cases")
+async def list_all_cases(user: CurrentUser, db: DB):
+    """Every case the caller manages (a teacher: the courses they own; an admin: all), newest first."""
+    query = (select(Case, User.name, Course.title).join(User, User.id == Case.created_by)
+             .join(Course, Course.id == Case.course_id).order_by(Case.created_at.desc()))
+    if user["role"] == "teacher":
+        query = query.where(Course.teacher_id == user["id"])
+    rows = await db.execute(query)
+    return {"cases": [public(case, opener) | {"courseId": case.course_id, "courseTitle": title}
+                      for case, opener, title in rows]}

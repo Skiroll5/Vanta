@@ -26,12 +26,13 @@ async def decide(db, course_id, evidence: dict) -> dict:
     first = func.min(VideoView.first_seen).label("first_seen")
     ids = [v.id for v in videos]
     people = []  # students, then teachers/admins
+    # ALL enrollments count, removed or not: removing a student must not hide a leak from them.
     for model, who in ((Enrollment, Enrollment.student_id), (StaffCode, StaffCode.user_id)):
         rows = await db.execute(
-            select(User.email, User.role, model.code_index, first).join(User, who == User.id)
+            select(User.name, User.email, User.role, model.code_index, first).join(User, who == User.id)
             .join(VideoView, VideoView.user_id == User.id)
             .where(model.course_id == course_id, VideoView.video_id.in_(ids))
-            .group_by(User.email, User.role, model.code_index))
+            .group_by(User.name, User.email, User.role, model.code_index))
         people += rows.all()
     if not people:
         return {"verdict": "INCONCLUSIVE", "reason": f"nobody streamed a video with tag {tag}"}
@@ -39,7 +40,9 @@ async def decide(db, course_id, evidence: dict) -> dict:
     codes = np.array([code_for(course_id, p.code_index) for p in people])
     names = [f"{p.email} ({p.role})" for p in people]  # the role goes into the name: "a@b.c (teacher)"
     result = verdict(evidence["llr"], evidence["observed"], codes, names)
-    result["first_seen"] = people[names.index(result["student"])].first_seen.isoformat()
+    best = people[names.index(result["student"])]
+    result["first_seen"] = best.first_seen.isoformat()
+    result["person"] = {"name": best.name, "email": best.email, "role": best.role}
     result["videos"] = [v.title for v in videos]
     result["tag"] = tag
     result["clock"] = evidence["clock"]

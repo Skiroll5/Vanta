@@ -1,11 +1,13 @@
 """File storage: an S3 bucket (SeaweedFS). Everything else refers to files by key (like raw/<id>.mp4)."""
 import asyncio
+import logging
 
 import boto3
 from botocore.config import Config
 
 from config import S3_ACCESS_KEY, S3_BUCKET, S3_ENDPOINT, S3_SECRET_KEY
 
+log = logging.getLogger("storage")
 s3 = boto3.client(
     "s3",
     endpoint_url=S3_ENDPOINT,
@@ -38,3 +40,36 @@ def stream(key):
     except s3.exceptions.NoSuchKey:
         raise KeyError(key) from None
     return obj["Body"].iter_chunks(64 * 1024), obj["ContentLength"]
+
+
+def delete_prefix(prefix):
+    """Deletes every file whose key starts with prefix. Logs errors and never raises: the database
+    row is already gone, so a leftover file is only wasted space."""
+    try:
+        pages = s3.get_paginator("list_objects_v2").paginate(Bucket=S3_BUCKET, Prefix=prefix)
+        for page in pages:  # a page holds up to 1000 keys, which is also delete_objects' limit
+            keys = [{"Key": obj["Key"]} for obj in page.get("Contents", [])]
+            if keys:
+                s3.delete_objects(Bucket=S3_BUCKET, Delete={"Objects": keys})
+    except Exception:
+        log.exception("could not delete %s", prefix)
+
+
+_tasks = set()  # a task nobody refers to can be garbage-collected before it finishes
+
+
+def delete_in_background(prefixes):
+    """Deletes the files after the response has been sent (boto3 blocks, so each runs in a thread)."""
+
+    async def run():
+        for prefix in prefixes:
+            await asyncio.to_thread(delete_prefix, prefix)
+
+    task = asyncio.create_task(run())
+    _tasks.add(task)
+    task.add_done_callback(_tasks.discard)
+
+
+def video_prefixes(video_id):
+    """Where a video's files are: the upload, and the HLS segments (both variants)."""
+    return [f"raw/{video_id}", f"hls/{video_id}/"]

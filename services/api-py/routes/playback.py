@@ -55,7 +55,8 @@ async def get_access(db, user, video_id: str) -> tuple[list, list]:
                 StaffCode.course_id == row.id, StaffCode.user_id == user["id"]))
     else:  # an enrolled student
         index = await db.scalar(select(Enrollment.code_index).where(
-            Enrollment.course_id == row.id, Enrollment.student_id == user["id"]))
+            Enrollment.course_id == row.id, Enrollment.student_id == user["id"],
+            Enrollment.removed_at.is_(None)))  # a removed student has no access
         if index is None:
             raise NOT_FOUND
     # Remember who streamed this video: only they can be the source of a leak (see cases.py). The cache

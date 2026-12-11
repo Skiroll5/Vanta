@@ -46,7 +46,33 @@ class Body(BaseModel):
     model_config = ConfigDict(validate_default=True)
 
 
+class PatchBody(BaseModel):
+    """For PATCH: only the fields that were sent are checked (and changed, see model_fields_set)."""
+
+
+def valid_email(value):
+    if "@" not in value or "." not in value.split("@")[-1]:
+        raise ValueError("Enter a valid email address")
+    return value.lower()
+
+
+def valid_password(value):
+    if len(value) < 8:
+        raise ValueError("Password must be at least 8 characters")
+    return value
+
+
+def valid_role(value):
+    if value not in ("admin", "teacher", "student"):
+        raise ValueError("Role must be admin, teacher or student")
+    return value
+
+
 Title = Annotated[str, required("Title", 120)]
+Name = Annotated[str, required("Name", 80)]
+Email = Annotated[str, required("Email"), AfterValidator(valid_email)]
+NewPassword = Annotated[str, required("Password", strip=False), AfterValidator(valid_password)]
+Description = Annotated[str, BeforeValidator(optional_text)]
 
 
 class LoginBody(Body):
@@ -54,10 +80,49 @@ class LoginBody(Body):
     password: Annotated[str, required("Password", strip=False)] = None
 
 
+class RegisterBody(Body):
+    name: Name = None
+    email: Email = None
+    password: NewPassword = None
+
+
+class ProfileBody(Body):
+    name: Name = None
+
+
+class PasswordBody(Body):
+    current_password: Annotated[str, required("Current password", strip=False)] = Field(
+        None, alias="currentPassword")
+    new_password: NewPassword = Field(None, alias="newPassword")
+
+
+class CreateUserBody(Body):
+    name: Name = None
+    email: Email = None
+    role: Annotated[str, BeforeValidator(valid_role)] = None
+    password: NewPassword = None
+
+
+class UpdateUserBody(PatchBody):
+    name: Name = None
+    email: Email = None
+    role: Annotated[str, BeforeValidator(valid_role)] = None
+
+
 class CreateCourseBody(Body):
     title: Title = None
-    description: Annotated[str, BeforeValidator(optional_text)] = ""
+    description: Description = ""
     teacher_id: Annotated[UUID | None, BeforeValidator(valid_id)] = Field(None, alias="teacherId")
+
+
+class UpdateCourseBody(PatchBody):
+    title: Title = None
+    description: Description = None
+    teacher_id: Annotated[UUID | None, BeforeValidator(valid_id)] = Field(None, alias="teacherId")
+
+
+class StudentBody(Body):
+    email: Email = None
 
 
 class JoinBody(Body):
@@ -66,6 +131,12 @@ class JoinBody(Body):
 
 class VideoForm(Body):
     title: Title = None
+    description: Description = ""
+
+
+class UpdateVideoBody(PatchBody):
+    title: Title = None
+    description: Description = None
 
 
 def parse(model, **data):

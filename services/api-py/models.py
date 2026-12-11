@@ -27,6 +27,7 @@ def created_column(name="created_at"):
 class User(Base):
     __tablename__ = "users"
     id: Mapped[uuid.UUID] = id_column()
+    name: Mapped[str] = mapped_column(Text, server_default="")
     email: Mapped[str] = mapped_column(Text, unique=True)
     password_hash: Mapped[str] = mapped_column(Text)
     role: Mapped[str] = mapped_column(
@@ -57,6 +58,7 @@ class Enrollment(Base):
     student_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="cascade"))
     enrolled_at: Mapped[datetime] = created_column("enrolled_at")
     code_index: Mapped[int] = mapped_column(Integer)  # which watermark code (see codebook.py); never reused
+    removed_at: Mapped[datetime | None]  # soft removal: no access, but the code stays in the leak roster
 
 
 class StaffCode(Base):
@@ -75,6 +77,7 @@ class Video(Base):
     id: Mapped[uuid.UUID] = id_column()
     course_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("courses.id", ondelete="cascade"))
     title: Mapped[str] = mapped_column(Text)
+    description: Mapped[str] = mapped_column(Text, server_default="")
     status: Mapped[str] = mapped_column(
         Enum(*VIDEO_STATUSES, name="video_status", create_type=False), server_default="uploaded"
     )
@@ -101,8 +104,8 @@ class Case(Base):
     id: Mapped[uuid.UUID] = id_column()
     course_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("courses.id", ondelete="cascade"))
     created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
-    video_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("videos.id"))  # null for old cases
     leak_key: Mapped[str] = mapped_column(Text)
+    filename: Mapped[str | None] = mapped_column(Text)  # the uploaded file's original name
     status: Mapped[str] = mapped_column(
         Enum(*CASE_STATUSES, name="case_status", create_type=False), server_default="queued"
     )

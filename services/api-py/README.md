@@ -24,8 +24,32 @@ The schema is managed with Alembic (`alembic/versions/`).
 ## Files
 
 - `main.py` app, startup (RabbitMQ consumer), error format, routers
-- `auth.py` login/logout/me and the `current_user` / `require_role` dependencies
+- `auth.py` login, register, logout, profile (`/me`) and the `current_user` / `require_role` dependencies
 - `routes/` courses, videos (upload), playback (playlist and segments), cases (leaks), users
 - `schemas.py` request bodies and their messages; `models.py` tables; `db.py` session
 - `codebook.py` the per-person watermark codes; `verdict.py` the rule that names (or doesn't name) a leaker
 - `bus.py` RabbitMQ; `storage.py` S3; `video_events.py` and `case_events.py` apply worker events to the database
+
+## Endpoints
+
+Errors are `{"error": "message"}`. The session is the `vanta_session` cookie. Roles: A admin, T teacher
+(of that course), S student (enrolled).
+
+| Endpoint | Who | What |
+|---|---|---|
+| `POST /login`, `POST /register`, `POST /logout` | all | sign in; sign up as a student; sign out |
+| `GET /me`, `PATCH /me {name}`, `POST /me/password` | signed in | profile, change name, change password |
+| `GET /users`, `POST /users`, `PATCH /users/{id}`, `DELETE /users/{id}` | A | user directory |
+| `GET /courses`, `GET /courses/{id}` | all | with `teacherName`, `lectureCount`, `studentCount` |
+| `POST /courses`, `PATCH /courses/{id}`, `DELETE /courses/{id}` | A, T | create, edit, delete (files too) |
+| `POST /courses/join {code}` | S | join with the invitation code (also re-joins) |
+| `POST /courses/{id}/invite-code` | A, T | new invitation code |
+| `GET/POST /courses/{id}/students`, `DELETE /courses/{id}/enrollments/{studentId}` | A, T | roster; add by email; soft remove |
+| `GET /courses/{id}/videos`, `POST /courses/{id}/videos` | members; A, T | list; upload (form: title, description, file) |
+| `GET /videos/{id}` | members | one lecture and its course |
+| `PATCH/DELETE /courses/{id}/videos/{videoId}` | A, T | edit; delete (409 while processing) |
+| `GET /videos/{id}/720p.m3u8`, `GET /media/{id}/720p/{k}.ts` | members | playlist and watermarked segments |
+| `GET /cases`, `GET/POST /courses/{id}/cases` | A, T | all cases the caller manages; one course's; open a case |
+
+Removing a student only sets `enrollments.removed_at`: they lose access but their watermark code stays in
+the roster `case_events.decide` searches, so a removed student who leaked can still be identified.

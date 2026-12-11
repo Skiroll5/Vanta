@@ -1,16 +1,18 @@
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Response
-from sqlalchemy import delete, insert, select, update
+from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from auth import CurrentUser, current_user, require_role
 from codebook import CODES_PER_COURSE
 from db import DB
 from invite_code import generate_invite_code, normalize_invite_code
-from models import Course, Enrollment, User, camel
-from schemas import CreateCourseBody, JoinBody
+from models import Case, Course, Enrollment, User, Video, camel
+from schemas import CreateCourseBody, JoinBody, StudentBody, UpdateCourseBody
+from storage import delete_in_background, video_prefixes
 
 # Every course route needs a signed-in user.
 router = APIRouter(dependencies=[Depends(current_user)])
@@ -19,8 +21,17 @@ NOT_FOUND = HTTPException(404, "Course not found")
 TEACHERS_AND_ADMINS = require_role("admin", "teacher")
 
 # What a course looks like in the API (the invite code is added only for managers).
-COURSE = (Course.id, Course.title, Course.description, Course.teacher_id,
-          User.email.label("teacher_email"), Course.created_at)
+# The counts are subqueries: "ready" lectures only, and active (not removed) students only. They use
+# aliases so they are not mixed up with the Enrollment the student's course list joins.
+Lecture, Member = aliased(Video), aliased(Enrollment)
+COURSE = (
+    Course.id, Course.title, Course.description, Course.teacher_id,
+    User.name.label("teacher_name"), User.email.label("teacher_email"), Course.created_at,
+    select(func.count()).where(Lecture.course_id == Course.id, Lecture.status == "ready")
+    .scalar_subquery().label("lecture_count"),
+    select(func.count()).where(Member.course_id == Course.id, Member.removed_at.is_(None))
+    .scalar_subquery().label("student_count"),
+)
 
 
 def to_uuid(value: str) -> UUID | None:
@@ -38,9 +49,11 @@ def can_manage(user: dict, teacher_id: UUID) -> bool:
 
 
 async def is_enrolled(db: AsyncSession, course_id: UUID, student_id: UUID) -> bool:
+    """True for an active enrollment (a removed student keeps their row for the leak roster, not access)."""
     row = await db.scalar(
         select(Enrollment.id).where(
-            Enrollment.course_id == course_id, Enrollment.student_id == student_id
+            Enrollment.course_id == course_id, Enrollment.student_id == student_id,
+            Enrollment.removed_at.is_(None),
         )
     )
     return row is not None
@@ -77,8 +90,8 @@ async def list_courses(user: CurrentUser, db: DB):
         query = query.where(Course.teacher_id == user["id"])
     elif user["role"] == "student":  # a student sees only the courses they joined
         query = query.join(Enrollment, Enrollment.course_id == Course.id)
-        query = query.where(Enrollment.student_id == user["id"])
-    rows = await db.execute(query)
+        query = query.where(Enrollment.student_id == user["id"], Enrollment.removed_at.is_(None))
+    rows = await db.execute(query.order_by(Course.created_at.desc()))
     return {"courses": [camel(r) for r in rows.mappings()]}
 
 
@@ -104,6 +117,20 @@ async def create_course(body: CreateCourseBody, user: CurrentUser, db: DB):
     return {"course": camel({c.name: getattr(course, c.name) for c in Course.__table__.columns})}
 
 
+async def enroll(db: AsyncSession, course_id: UUID, student_id: UUID):
+    """Gives the student access: a new enrollment, or a removed one switched back on."""
+    row = await db.scalar(select(Enrollment).where(
+        Enrollment.course_id == course_id, Enrollment.student_id == student_id))
+    if row:
+        row.removed_at = None
+    else:
+        index = await take_code_index(db, course_id)
+        await db.execute(
+            pg_insert(Enrollment).values(course_id=course_id, student_id=student_id, code_index=index)
+            .on_conflict_do_nothing())
+    await db.commit()
+
+
 @router.post("/join", dependencies=[require_role("student")])
 async def join_course(body: JoinBody, user: CurrentUser, db: DB):
     """A student joins a course by entering its invitation code."""
@@ -114,14 +141,9 @@ async def join_course(body: JoinBody, user: CurrentUser, db: DB):
     if not course:
         raise HTTPException(404, "Invalid invitation code")
 
-    # Joining twice is not an error: the student keeps the code_index they already have.
-    if not await is_enrolled(db, course.id, user["id"]):
-        index = await take_code_index(db, course.id)
-        await db.execute(
-            pg_insert(Enrollment).values(course_id=course.id, student_id=user["id"], code_index=index)
-            .on_conflict_do_nothing()
-        )
-        await db.commit()
+    # Joining twice is not an error, and neither is coming back after a removal:
+    # the student keeps the code_index they already have.
+    await enroll(db, course.id, user["id"])
     return {"course": {"id": course.id, "title": course.title}}
 
 
@@ -148,6 +170,41 @@ async def get_course(id: str, user: CurrentUser, db: DB):
     return {"course": course}
 
 
+@router.patch("/{id}", dependencies=[TEACHERS_AND_ADMINS])
+async def update_course(id: str, body: UpdateCourseBody, user: CurrentUser, db: DB):
+    course = await find_manageable(db, id, user)
+    if not course:
+        raise NOT_FOUND
+    # only the fields that were sent change
+    changes = {k: getattr(body, k) for k in body.model_fields_set if getattr(body, k) is not None}
+    if "teacher_id" in changes:
+        if user["role"] != "admin":
+            raise HTTPException(403, "Forbidden")
+        teacher = select(User.id).where(User.id == changes["teacher_id"], User.role == "teacher")
+        if not await db.scalar(teacher):
+            raise HTTPException(400, "teacherId must be a teacher")
+    if changes:
+        await db.execute(update(Course).where(Course.id == course.id).values(**changes))
+        await db.commit()
+    return await get_course(id, user, db)
+
+
+@router.delete("/{id}", status_code=204, dependencies=[TEACHERS_AND_ADMINS])
+async def delete_course(id: str, user: CurrentUser, db: DB):
+    """Deletes the course (videos, enrollments and cases cascade), then its files from the bucket."""
+    course = await find_manageable(db, id, user)
+    if not course:
+        raise NOT_FOUND
+    # the files are found through the rows, so list them before the rows are gone
+    video_ids = await db.scalars(select(Video.id).where(Video.course_id == course.id))
+    leak_keys = await db.scalars(select(Case.leak_key).where(Case.course_id == course.id))
+    prefixes = [p for v in video_ids for p in video_prefixes(v)] + list(leak_keys)
+    await db.execute(delete(Course).where(Course.id == course.id))
+    await db.commit()
+    delete_in_background(prefixes)  # after the response: deleting many files can take a while
+    return Response(status_code=204)
+
+
 @router.post("/{id}/invite-code", dependencies=[TEACHERS_AND_ADMINS])
 async def regenerate_invite_code(id: str, user: CurrentUser, db: DB):
     """Replaces the invitation code. The old one stops working immediately."""
@@ -168,15 +225,34 @@ async def list_students(id: str, user: CurrentUser, db: DB):
     if not course:
         raise NOT_FOUND
     rows = await db.execute(
-        select(User.id, User.email, Enrollment.enrolled_at)
+        select(User.id, User.name, User.email, Enrollment.enrolled_at)
         .select_from(Enrollment).join(User, Enrollment.student_id == User.id)
-        .where(Enrollment.course_id == course.id)
+        .where(Enrollment.course_id == course.id, Enrollment.removed_at.is_(None))
+        .order_by(Enrollment.enrolled_at)
     )
     return {"students": [camel(r) for r in rows.mappings()]}
 
 
+@router.post("/{id}/students", status_code=201, dependencies=[TEACHERS_AND_ADMINS])
+async def add_student(id: str, body: StudentBody, user: CurrentUser, db: DB):
+    """Staff enrol an existing student account by e-mail."""
+    course = await find_manageable(db, id, user)
+    if not course:
+        raise NOT_FOUND
+    student = (await db.execute(
+        select(User.id, User.name, User.email).where(User.email == body.email, User.role == "student")
+    )).one_or_none()
+    if not student:
+        raise HTTPException(404, "No student account with this email")
+    await enroll(db, course.id, student.id)
+    enrolled_at = await db.scalar(select(Enrollment.enrolled_at).where(
+        Enrollment.course_id == course.id, Enrollment.student_id == student.id))
+    return {"student": camel({**student._mapping, "enrolled_at": enrolled_at})}
+
+
 @router.delete("/{id}/enrollments/{student_id}", status_code=204, dependencies=[TEACHERS_AND_ADMINS])
 async def remove_enrollment(id: str, student_id: str, user: CurrentUser, db: DB):
+    """Soft removal: the row stays so the student's watermark code is still in the leak roster."""
     course = await find_manageable(db, id, user)
     if not course:
         raise NOT_FOUND
@@ -184,7 +260,9 @@ async def remove_enrollment(id: str, student_id: str, user: CurrentUser, db: DB)
     if not student_uuid:
         raise HTTPException(400, "studentId must be a valid id")
     await db.execute(
-        delete(Enrollment).where(Enrollment.course_id == course.id, Enrollment.student_id == student_uuid)
+        update(Enrollment).where(Enrollment.course_id == course.id, Enrollment.student_id == student_uuid,
+                                 Enrollment.removed_at.is_(None))
+        .values(removed_at=func.now())
     )
     await db.commit()
     return Response(status_code=204)
