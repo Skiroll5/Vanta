@@ -3,7 +3,7 @@ import { AlertTriangle, Loader2, Play } from 'lucide-react'
 import SecuredSeal from '@/components/brand/SecuredSeal'
 import { Button } from '@/components/ui/button'
 import ControlBar, { type PlayerActions } from './ControlBar'
-import DemoBadge from './DemoBadge'
+import WatermarkHud from './WatermarkHud'
 import { useHls } from './useHls'
 import { useVideoState } from './useVideoState'
 
@@ -106,7 +106,7 @@ export default function VideoPlayer({ videoId }: { videoId: string }) {
         // Keys work while hovering, as long as nothing else has the focus.
         if (document.activeElement === document.body) wrapper.current?.focus({ preventScroll: true })
       }}
-      className={`relative aspect-video w-full overflow-hidden rounded-xl bg-black outline-none focus-visible:ring-3 focus-visible:ring-ring/60 [&:fullscreen]:rounded-none ${
+      className={`@container relative aspect-video w-full overflow-hidden rounded-xl bg-black outline-none focus-visible:ring-3 focus-visible:ring-ring/60 [&:fullscreen]:rounded-none ${
         showControls ? '' : 'cursor-none'
       }`}
     >
@@ -122,7 +122,7 @@ export default function VideoPlayer({ videoId }: { videoId: string }) {
       />
 
       <SecuredSeal className="pointer-events-none absolute top-3 right-3 border-white/20 bg-black/40 text-white opacity-60" />
-      <DemoBadge videoId={videoId} segment={segment} />
+      <WatermarkHud videoId={videoId} segment={segment} />
 
       {!state.started && !failed && (
         <button
