@@ -18,8 +18,13 @@ async def handle(message: dict):
     job = message["data"]
     video_id = job["video_id"]
     loop = asyncio.get_running_loop()
+    log.info("job started", extra={"video_id": video_id})
+    stages = set()
 
     def progress(stage: str, done: int = 0, total: int = 0):
+        if stage not in stages:  # one log line per stage (the progress messages themselves are DEBUG)
+            stages.add(stage)
+            log.info("stage %s", stage, extra={"video_id": video_id, "stage": stage})
         # called from the worker thread below, so hand the publish over to the event loop
         data = {"video_id": video_id, "stage": stage, "done": done, "total": total}
         asyncio.run_coroutine_threadsafe(bus.publish("events", "video.progress", data), loop).result()
