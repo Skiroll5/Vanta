@@ -278,6 +278,7 @@ pgAdmin is at http://localhost:5050 (`admin@example.com` / `admin_dev`). To conn
 | root | `docker compose exec api python seed.py` | Insert the dev users (safe to run twice) |
 | root | `docker compose down` | Stop the containers (data is kept in volumes) |
 | `services/api` | `uv run ruff check .` | Lint |
+| `services/api` | `uv run pytest` | Permission tests: every endpoint as each role (needs Postgres from Compose) |
 | `web` | `npx tsc -b` | Type-check |
 | `web` | `npm run lint` | Lint |
 
@@ -285,7 +286,7 @@ pgAdmin is at http://localhost:5050 (`admin@example.com` / `admin_dev`). To conn
 
 - The session cookie is not marked `Secure` outside production, and there is no CSRF token beyond `SameSite=Lax`.
 - The sidebar layout is desktop-first.
-- There are no automated tests yet.
+- The only automated tests are the API's permission tests (`services/api/tests/`); there are no web app or end-to-end tests.
 - Files live in an S3 bucket (SeaweedFS) behind `services/api/storage.py`; there is no reverse proxy in the repo (Caddy for the VPS is described, not configured), and the dev key and secret are in git.
 - The API plays the catalog role; there is no separate catalog service and no realtime/SSE service (the page polls).
 - Logs only: no metrics (Prometheus) or traces, and no alerting in Grafana. Grafana opens without a login, which is fine only on a local machine.

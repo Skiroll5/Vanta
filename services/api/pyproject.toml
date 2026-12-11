@@ -18,7 +18,12 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = ["ruff"]
+dev = [
+    "httpx>=0.29.0",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "ruff",
+]
 
 [tool.uv]
 package = false
@@ -28,3 +33,10 @@ line-length = 110
 
 [tool.ruff.lint]
 select = ["E", "F", "I"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]  # the tests import main, auth, ... like the app does
+asyncio_mode = "auto"
+# One event loop for the whole run: the database connections are made on it and reused by every test
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"

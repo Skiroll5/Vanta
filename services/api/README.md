@@ -22,6 +22,21 @@ The schema is managed with Alembic (`alembic/versions/`).
 - After changing `models.py`, from this folder with the root venv (Postgres is published on localhost:5432):
   `..\..\.venv\Scripts\alembic revision --autogenerate -m "what changed"`, then rebuild the container.
 
+## Tests
+
+`tests/test_rbac.py` calls every endpoint as an admin, the teacher who owns a course, another teacher, an
+enrolled student, a student who is not in the course, and someone not signed in, and checks each status
+code (164 checks). It also checks that the course list is filtered per person, that students never see
+the invitation code, and that a forged or expired session is refused.
+
+```
+uv run pytest
+```
+
+It needs only Postgres from `docker-compose.yml` (localhost:5432): `tests/conftest.py` creates a fresh
+`vanta_test` database from the migrations on every run, and rolls back whatever each request writes, so the
+tests never touch the real data, RabbitMQ or the bucket.
+
 ## Files
 
 - `main.py` app, startup (RabbitMQ consumer), error format, routers
@@ -31,6 +46,7 @@ The schema is managed with Alembic (`alembic/versions/`).
 - `codebook.py` the per-person watermark codes; `verdict.py` the rule that names (or doesn't name) a leaker
 - `bus.py` RabbitMQ; `storage.py` S3; `video_events.py` and `case_events.py` apply worker events to the database
 - `logs.py` one JSON object per log line (uvicorn's lines too), which Alloy ships to Loki
+- `tests/` the permission tests (see Tests)
 
 ## Endpoints
 
