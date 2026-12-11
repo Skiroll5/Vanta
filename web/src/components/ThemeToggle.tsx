@@ -1,27 +1,18 @@
-import { useState } from 'react'
 import { Moon, Sun } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { useTheme } from '@/hooks/use-theme'
 
 export function ThemeToggle() {
-  const [dark, setDark] = useState(() =>
-    document.documentElement.classList.contains('dark'),
-  )
-
-  function toggle() {
-    const next = !dark
-    document.documentElement.classList.toggle('dark', next)
-    localStorage.setItem('theme', next ? 'dark' : 'light')
-    setDark(next)
-  }
+  const { theme, setDark } = useTheme()
 
   return (
     <Button
       variant="ghost"
       size="icon"
-      onClick={toggle}
+      onClick={() => setDark(theme !== 'dark')}
       aria-label="Toggle theme"
     >
-      {dark ? <Sun /> : <Moon />}
+      {theme === 'dark' ? <Sun /> : <Moon />}
     </Button>
   )
 }

@@ -6,15 +6,19 @@ import {
   type ReactNode,
 } from 'react'
 import { api, setUnauthorizedHandler } from '@/lib/api'
+import type { Role, User } from '@/lib/types'
 
-export type Role = 'admin' | 'teacher' | 'student'
-export type User = { id: string; email: string; role: Role }
+// Re-exported so existing imports of these from '@/lib/auth' keep working.
+export type { Role, User }
 
 type AuthValue = {
   user: User | null
   loading: boolean
   login: (email: string, password: string) => Promise<void>
+  register: (name: string, email: string, password: string) => Promise<void>
   logout: () => Promise<void>
+  // Replaces the signed-in user, e.g. after the profile was edited.
+  updateUser: (user: User) => void
 }
 
 const AuthContext = createContext<AuthValue | null>(null)
@@ -43,13 +47,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(data.user)
   }
 
+  async function register(name: string, email: string, password: string) {
+    const data = await api<{ user: User }>('/register', {
+      method: 'POST',
+      body: JSON.stringify({ name, email, password }),
+    })
+    setUser(data.user)
+  }
+
   async function logout() {
     await api('/logout', { method: 'POST' }).catch(() => {})
     setUser(null)
   }
 
   return (
-    <AuthContext value={{ user, loading, login, logout }}>
+    <AuthContext value={{ user, loading, login, register, logout, updateUser: setUser }}>
       {children}
     </AuthContext>
   )

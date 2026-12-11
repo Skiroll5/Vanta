@@ -1,10 +1,79 @@
+export type Role = 'admin' | 'teacher' | 'student'
+
+export type User = { id: string; email: string; name: string; role: Role }
+
 export type Course = {
   id: string
   title: string
   description: string
   teacherId: string
   teacherEmail: string
+  teacherName: string
   createdAt: string
+  lectureCount: number // ready lectures only
+  studentCount?: number // staff only
   // Only present for admins and the owning teacher.
   inviteCode?: string
+}
+
+export type VideoStatus = 'uploaded' | 'processing' | 'ready' | 'failed'
+
+// A lecture. The API calls it a video; the UI says "lecture".
+export type Lecture = {
+  id: string
+  title: string
+  description: string
+  status: VideoStatus
+  progressStage: string | null
+  progressDone: number | null
+  progressTotal: number | null
+  error: string | null
+  createdAt: string
+  duration: number | null // seconds, known once processed
+  watched?: boolean // for the caller
+}
+export type Video = Lecture
+
+export type Student = {
+  id: string
+  email: string
+  name: string
+  joinedAt: string
+}
+
+export type Verdict = {
+  verdict: 'IDENTIFIED' | 'INCONCLUSIVE'
+  reason?: string // set when the API could not even build a shortlist (no video with that tag, nobody streamed it)
+  videos?: string[] // titles of the course's videos whose tag the leak carries
+  first_seen?: string // when the identified person first streamed one of them (ISO)
+  student: string // the person's email and role, e.g. "a@b.c (teacher)"
+  person?: { name: string; email: string; role: Role }
+  posterior: number
+  match?: [number, number] // [positions where the best code agrees, positions observed]
+  shortlist: [string, number][] // [email, probability], best first
+  tag: number
+  clock: { locked: boolean; rate: number; offset: number; matches: number; windows: number }
+}
+
+export type Case = {
+  id: string
+  status: 'queued' | 'processing' | 'done' | 'failed'
+  progressStage: string | null
+  progressDone: number | null
+  progressTotal: number | null
+  verdict: Verdict | null
+  error: string | null
+  createdAt: string
+  filename?: string | null
+  courseId?: string
+  courseTitle?: string // on GET /cases
+  openedByName?: string // on GET /cases
+}
+
+export type ManagedUser = {
+  id: string
+  email: string
+  name: string
+  role: Role
+  createdAt: string
 }

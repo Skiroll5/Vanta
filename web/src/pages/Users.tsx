@@ -1,4 +1,4 @@
-import PageHeader from '@/components/PageHeader'
+import PageHeader from '@/components/common/PageHeader'
 import { Badge } from '@/components/ui/badge'
 import {
   Table,
