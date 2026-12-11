@@ -41,5 +41,5 @@ requests
 av
 opencv-python-headless
 pycocotools
-# The commit the benchmark used (VIDEOSEAL_COMMIT in core/embed.py)
+# The commit the benchmark used (the same one is cloned into the Modal image: modal_app/app.py)
 videoseal @ git+https://github.com/facebookresearch/videoseal.git@f12875a

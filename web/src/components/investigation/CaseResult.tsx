@@ -30,8 +30,7 @@ function Fact({ label, value }: { label: string; value: string }) {
 }
 
 function Identified({ v }: { v: Verdict }) {
-  // Cases analysed before `person` existed only have the "email (role)" text.
-  const name = v.person?.name ?? v.student ?? 'Unknown account'
+  const name = v.person?.name ?? 'Unknown account'
   // With one candidate the probability is 1 by construction, so it says nothing: say why instead.
   const confidence =
     v.shortlist?.length === 1

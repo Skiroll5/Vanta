@@ -36,6 +36,14 @@ export function formatRelative(iso: string) {
   return 'just now'
 }
 
+// {startup: 21, embed: 45.2} -> "startup: 21 s\nembed: 45.2 s", the hover text of "Processed in" / "analysed in"
+export function timingsText(timings: Record<string, number> | null) {
+  if (!timings) return undefined
+  return Object.entries(timings)
+    .map(([stage, seconds]) => `${stage}: ${seconds} s`)
+    .join('\n')
+}
+
 // 1536000 -> "1.5 MB"
 export function formatBytes(bytes: number) {
   if (bytes < 1024) return `${bytes} B`

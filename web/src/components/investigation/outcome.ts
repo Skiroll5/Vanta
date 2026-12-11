@@ -10,7 +10,7 @@ export function outcome(c: Case) {
     return { icon: Loader2, text: 'Analysing', style: 'animate-spin text-primary' }
   }
   if (c.verdict?.verdict === 'IDENTIFIED') {
-    const who = c.verdict.person?.name ?? c.verdict.student ?? 'an account'
+    const who = c.verdict.person?.name ?? 'an account'
     return { icon: ShieldCheck, text: `Identified ${who}`, style: 'text-protected' }
   }
   return { icon: CircleHelp, text: 'Inconclusive', style: 'text-muted-foreground' }

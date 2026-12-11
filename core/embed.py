@@ -1,12 +1,11 @@
 """Embedding: write the 16-bit header into every segment as variant A and variant B.
 
 VideoSeal (video) and AudioSeal (audio) are loaded once into a `Models` object. torch and the
-models are imported lazily, so importing `core` never needs them. The same functions run on the
-local CPU and inside Modal. Method (measured in the Milestone 0 benchmark, ARCHITECTURE.md section 16):
-the video model sees 540p frames, the residual it adds is upscaled and applied at full size.
+models are imported lazily, so importing `core` never needs them. This runs on Modal's GPUs.
+Method (chosen in a benchmark run before this app was built): the video model sees 540p frames, and
+the residual it adds is upscaled and applied at full size.
 """
 import os
-import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -18,30 +17,23 @@ from core.config import AUDIO_GAIN, AUDIO_SR, SEGMENT_SEC, VIDEO_EMBED_H, VIDEO_
 
 os.environ.setdefault("NO_TORCH_COMPILE", "1")   # AudioSeal's torch.compile needs a C++ compiler
 
-VIDEOSEAL_GIT = "https://github.com/facebookresearch/videoseal.git"
-VIDEOSEAL_COMMIT = "f12875a"                      # the version the benchmark was measured with
-
 
 @dataclass
 class Models:
-    device: str = "cpu"
-    video: object = None
-    audio_gen: object = None
-    audio_det: object = None
+    device: str
+    video: object        # VideoSeal: embeds and detects
+    audio_gen: object    # AudioSeal generator (embeds)
+    audio_det: object    # AudioSeal detector
 
 
 def _load_videoseal(device: str):
-    """Load VideoSeal from a git clone (it is not a normal pip package).
+    """Load VideoSeal from its git clone at $VIDEOSEAL_DIR (/opt/videoseal in the Modal image).
 
-    The model card refers to `configs/attenuation.yaml` relative to the repo root, and the checkpoint
-    is downloaded into `ckpts/` of the working directory. So we clone once into third_party/ (or use
-    $VIDEOSEAL_DIR, e.g. /opt/videoseal on Modal) and chdir there only while loading.
+    It is not a normal pip package: the model card refers to `configs/attenuation.yaml` relative to the
+    repo root, and the checkpoint is downloaded into `ckpts/` of the working directory. So we chdir
+    there only while loading.
     """
-    default = Path(__file__).resolve().parent.parent / "third_party" / "videoseal"
-    root = Path(os.environ.get("VIDEOSEAL_DIR") or default)
-    if not root.exists():
-        subprocess.run(["git", "clone", "-q", VIDEOSEAL_GIT, str(root)], check=True)
-        subprocess.run(["git", "-C", str(root), "checkout", "-q", VIDEOSEAL_COMMIT], check=True)
+    root = Path(os.environ["VIDEOSEAL_DIR"])
     sys.path.insert(0, str(root))
     here = os.getcwd()
     os.chdir(root)
@@ -52,16 +44,15 @@ def _load_videoseal(device: str):
         os.chdir(here)
 
 
-def load_models(device: str = "cpu", video: bool = True, audio: bool = True) -> Models:
-    """Load the models once; keep the returned object and pass it to every call."""
-    m = Models(device)
-    if video:
-        m.video = _load_videoseal(device)
-    if audio:
-        from audioseal import AudioSeal
-        m.audio_gen = AudioSeal.load_generator("audioseal_wm_16bits").to(device).eval()
-        m.audio_det = AudioSeal.load_detector("audioseal_detector_16bits").to(device).eval()
-    return m
+def load_models(device: str) -> Models:
+    """Load both models once on `device` ("cuda" on Modal); keep the result and pass it to every call."""
+    from audioseal import AudioSeal
+    return Models(
+        device,
+        video=_load_videoseal(device),
+        audio_gen=AudioSeal.load_generator("audioseal_wm_16bits").to(device).eval(),
+        audio_det=AudioSeal.load_detector("audioseal_detector_16bits").to(device).eval(),
+    )
 
 
 def _add_residual(frames, delta, gain: float) -> np.ndarray:
@@ -143,20 +134,15 @@ def iter_embed_video(models: Models, src, out_a, out_b, tag: int, start: float =
             e.wait()
 
 
-def embed_audio(models: Models, wav_path, out_a, out_b, tag: int, n_segments: int | None = None,
-                first_segment: int = 0, progress=None) -> int:
-    """Embed A and B into a 16 kHz mono wav, segment by segment. Returns the segment count."""
+def embed_audio(models: Models, wav_path, out_a, out_b, tag: int, count: int, first_segment: int = 0) -> None:
+    """Embed A and B into the first `count` segments of a 16 kHz mono wav, segment by segment."""
     import soundfile as sf
     wav, sr = sf.read(wav_path, dtype="float32")
     assert sr == AUDIO_SR, "audio must be 16 kHz mono"
     n = SEGMENT_SEC * AUDIO_SR
-    count = len(wav) // n if n_segments is None else n_segments
     a, b = np.empty(count * n, np.float32), np.empty(count * n, np.float32)
     for i in range(count):
         seg = slice(i * n, (i + 1) * n)
         a[seg], b[seg] = embed_audio_segment(models, wav[seg], first_segment + i, tag)
-        if progress:
-            progress(i + 1)
     sf.write(out_a, a, AUDIO_SR)
     sf.write(out_b, b, AUDIO_SR)
-    return count

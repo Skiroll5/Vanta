@@ -42,7 +42,7 @@ image = (
                  "timm==0.9.16", "einops", "safetensors", "huggingface_hub", "pillow", "pyyaml", "requests", "av",
                  "opencv-python-headless", "pycocotools")
     .run_commands("git clone https://github.com/facebookresearch/videoseal.git /opt/videoseal",
-                  "git -C /opt/videoseal checkout -q f12875a")  # the version the benchmark used (core/embed.py)
+                  "git -C /opt/videoseal checkout -q f12875a")  # the version the benchmark used
     .env({"NO_TORCH_COMPILE": "1", "VIDEOSEAL_DIR": "/opt/videoseal"})
     .run_function(_bake_weights)
     .pip_install("boto3")
@@ -80,7 +80,7 @@ class Embedder:
         import os
 
         from core import embed, hls
-        from core.config import AUDIO_SR, SEGMENT_SEC
+        from core.config import SEGMENT_SEC
         volume.reload()
         work = f"{JOBS}/{job}"
         os.chdir("/opt/videoseal")
@@ -90,37 +90,10 @@ class Embedder:
             yield 1
         if has_audio:
             hls.extract_audio(f"{work}/master", f"{work}/slice_{index}.wav", first * SEGMENT_SEC,
-                              count * SEGMENT_SEC, AUDIO_SR)
+                              count * SEGMENT_SEC)
             embed.embed_audio(self.models, f"{work}/slice_{index}.wav", f"{work}/A_{index}.wav",
                               f"{work}/B_{index}.wav", tag, count, first_segment=first)
         volume.commit()
-
-
-def _merged(generators):
-    """Consume several Modal generator calls at once; yield their items as they arrive, from any of them."""
-    import queue
-    import threading
-    q, finished = queue.Queue(), object()
-
-    def pump(gen):
-        try:
-            for item in gen:
-                q.put(item)
-            q.put(finished)
-        except Exception as error:  # raised below, in the caller's thread
-            q.put(error)
-
-    for gen in generators:
-        threading.Thread(target=pump, args=(gen,), daemon=True).start()
-    running = len(generators)
-    while running:
-        item = q.get()
-        if item is finished:
-            running -= 1
-        elif isinstance(item, Exception):
-            raise item
-        else:
-            yield item
 
 
 def _join(work: str, out: str, n_slices: int, has_audio: bool):
@@ -130,6 +103,7 @@ def _join(work: str, out: str, n_slices: int, has_audio: bool):
     import soundfile as sf
 
     from core import hls
+    from core.config import AUDIO_SR
     for v in "AB":
         listing = f"{out}/{v}_list.txt"
         with open(listing, "w") as f:
@@ -137,7 +111,7 @@ def _join(work: str, out: str, n_slices: int, has_audio: bool):
         hls.ffmpeg("-f", "concat", "-safe", "0", "-i", listing, "-c", "copy", f"{out}/{v}.mp4")
         if has_audio:
             sf.write(f"{out}/{v}.wav", np.concatenate([sf.read(f"{work}/{v}_{i}.wav")[0] for i in range(n_slices)]),
-                     16000)
+                     AUDIO_SR)
 
 
 def _download(s3, bucket: str, key: str, dst: str):
@@ -185,7 +159,7 @@ def ingest(video_id: str, raw_key: str, tag: int):
 
     from botocore.exceptions import ClientError
 
-    from core import pipeline
+    from core import hls, pipeline
     from core.config import VIDEO_GAIN
     s3, bucket = _s3()
     manifest_key = f"hls/{video_id}/manifest.json"
@@ -208,12 +182,12 @@ def ingest(video_id: str, raw_key: str, tag: int):
             yield {"stage": "download", "done": done, "total": total}
         volume.commit()  # the GPU containers read the master from the Volume
         yield {"stage": "probe", "done": 0, "total": 1}
-        n_seg, has_audio = pipeline.prepare(work / "master", local, write_wav=False)
+        n_seg, has_audio = pipeline.prepare(work / "master")
         slices = plan_slices(n_seg)
         yield {"stage": "embed", "done": 0, "total": n_seg}
         calls = [Embedder().embed_slice.remote_gen(video_id, i, first, count, tag, VIDEO_GAIN, has_audio)
                  for i, (first, count) in enumerate(slices)]
-        for done, _ in enumerate(_merged(calls), 1):  # one item per segment, from all GPUs at once
+        for done, _ in enumerate(hls.prefetch(*calls), 1):  # one item per segment, from all GPUs at once
             yield {"stage": "embed", "done": done, "total": n_seg}
         volume.reload()
         yield {"stage": "package", "done": 0, "total": 1}
@@ -229,7 +203,7 @@ def ingest(video_id: str, raw_key: str, tag: int):
                 yield {"stage": "upload", "done": i, "total": len(files)}
         report = {"video_gain": VIDEO_GAIN, "audio": has_audio}
 
-        ready = {"video_id": video_id, "rendition": "720p", "segments": timing, "report": report}
+        ready = {"video_id": video_id, "segments": timing, "report": report}
         s3.put_object(Bucket=bucket, Key=manifest_key, Body=json.dumps(ready).encode())  # last: marks it complete
         yield {"stage": "done", "segments": timing, "report": report}
     finally:
@@ -262,7 +236,7 @@ class Forensic:
         from pathlib import Path
 
         from core import attribute, clock, detect, hls
-        from core.config import DETECT_FPS, DETECT_GROUP, LOCK_FRACTION, SEGMENT_SEC
+        from core.config import DETECT_FPS, DETECT_GROUP
         s3, bucket = _s3()
         with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(1) as pool:
             leak = Path(tmp) / "leak"
@@ -289,8 +263,7 @@ class Forensic:
                 return
             video, audio = ([w for w in ws if w.crc_ok and w.header.tag == tag] for ws in (video, audio))
             # the leak may be sped up or trimmed: find which segment each moment of the leak is from
-            fit = clock.fit([w.time for w in video], [w.header.position for w in video], seg=SEGMENT_SEC,
-                            min_fraction=LOCK_FRACTION)
+            fit = clock.fit([w.time for w in video], [w.header.position for w in video])
             llr_video, seen_video = attribute.evidence(video, fit)
             llr_audio, seen_audio = attribute.evidence(audio, fit)
             yield {"stage": "done", "evidence": {

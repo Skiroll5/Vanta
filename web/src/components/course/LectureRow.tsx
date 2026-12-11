@@ -12,7 +12,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Progress } from '@/components/ui/progress'
-import { formatDuration } from '@/lib/format'
+import { formatDuration, timingsText } from '@/lib/format'
 import { type Stage, useJobProgress } from '@/lib/progress'
 import type { Lecture } from '@/lib/types'
 
@@ -116,14 +116,6 @@ const STAGES: Record<string, Stage> = {
   embed: { label: 'Watermarking', from: 10, to: 80, count: 'segments' },
   package: { label: 'Packaging', from: 80, to: 88 },
   upload: { label: 'Publishing', from: 88, to: 100, count: 'files' },
-}
-
-// "embed 45.2 s, upload 7.8 s, ..." for the hover text of "Processed in".
-function timingsText(timings: Record<string, number> | null) {
-  if (!timings) return undefined
-  return Object.entries(timings)
-    .map(([stage, seconds]) => `${stage}: ${seconds} s`)
-    .join('\n')
 }
 
 // The current time, updated every second, for a clock that counts up.

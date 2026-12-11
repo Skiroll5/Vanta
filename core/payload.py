@@ -3,7 +3,7 @@
     | 4 bits position | 4 bits tag | 3 bits crc | 5 bits variant |
 
 `position` = segment_index mod 16, `tag` = video bucket, `crc` protects position+tag,
-`variant` is 00000 for A and 11111 for B (majority decoded). See ARCHITECTURE.md section 3.2.
+`variant` is 00000 for A and 11111 for B (majority decoded).
 """
 from dataclasses import dataclass
 

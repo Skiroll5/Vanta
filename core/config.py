@@ -1,8 +1,8 @@
-"""Every tunable constant of the watermark system in one place (ARCHITECTURE.md section 3.4)."""
+"""Every tunable constant of the watermark system in one place. The student codes themselves (16 bits,
+any two at least 6 apart) are built by the API: services/api/codebook.py."""
 
 SEGMENT_SEC = 2          # seconds per A/B segment (measured: 2 s halves the leak length needed)
 CODE_LEN = 16            # bits per student code = segments before the A/B pattern repeats
-MIN_DISTANCE = 6         # every two student codes differ in at least this many positions
 
 AUDIO_GAIN = 1.0         # AudioSeal watermark strength (SNR about 23 dB)
 VIDEO_GAIN = 2.0         # VideoSeal residual strength (PSNR about 42 dB)

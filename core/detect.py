@@ -60,16 +60,9 @@ def iter_video_windows(models, path):
         yield batch
 
 
-def video_windows(models, path) -> list[Window]:
-    """All the windows of a leak video (`iter_video_windows` collected)."""
-    return [w for batch in iter_video_windows(models, path) for w in batch]
-
-
 def audio_samples(path) -> np.ndarray:
     """The leak's sound as 16 kHz mono float samples; empty when it has no sound (a silent screen recording)."""
-    sound = subprocess.check_output(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries",
-                                     "stream=index", "-of", "csv=p=0", str(path)], text=True).strip()
-    if not sound:
+    if not hls.has_audio(path):
         return np.zeros(0, np.float32)
     cmd = ["ffmpeg", "-loglevel", "error", "-i", str(path), "-vn", "-ac", "1", "-ar", str(AUDIO_SR),
            "-f", "f32le", "-"]

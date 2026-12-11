@@ -1,29 +1,22 @@
-"""Ingest pipeline steps (ARCHITECTURE.md section 4) that run on Modal: prepare, then (after the GPUs
-have embedded the slices) package.
+"""Ingest pipeline steps that run on Modal: prepare, then (after the GPUs have embedded the slices)
+package.
 """
-import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from core import hls
-from core.config import AUDIO_SR, SEGMENT_SEC
-
-RENDITION = "720p"
+from core.config import SEGMENT_SEC
 
 
-def prepare(src, work: Path, write_wav: bool = True) -> tuple[int, bool]:
-    """Number of whole segments in the master, and whether it has sound (then work/master.wav is written).
+def prepare(src) -> tuple[int, bool]:
+    """Number of whole segments in the master, and whether it has sound.
 
-    Modal passes write_wav=False: there every GPU cuts the audio of its own slice from the master.
+    The audio is not extracted here: every GPU cuts the audio of its own slice from the master.
     """
     n_seg = int(hls.probe(src, "format=duration") // SEGMENT_SEC)
     if n_seg < 1:
         raise ValueError(f"the video is shorter than one {SEGMENT_SEC} s segment")
-    sound = subprocess.check_output(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries",
-                                     "stream=index", "-of", "csv=p=0", str(src)], text=True).strip()
-    if sound and write_wav:
-        hls.extract_audio(src, work / "master.wav", 0, n_seg * SEGMENT_SEC, AUDIO_SR)
-    return n_seg, bool(sound)
+    return n_seg, hls.has_audio(src)
 
 
 def package(work: Path, has_audio: bool) -> list[tuple[float, float]]:

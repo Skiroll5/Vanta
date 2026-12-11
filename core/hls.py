@@ -1,8 +1,8 @@
-"""ffmpeg helpers and HLS packaging (ARCHITECTURE.md sections 4 and 5). No torch, no network.
+"""ffmpeg helpers and HLS packaging. No torch, no network.
 
 Packaging rules that make A/B switching clean: constant frame rate, closed GOP, a forced keyframe
 at every segment boundary, and identical timestamps in A and B. Segments are plain MPEG-TS files
-named `<k>_A.ts` / `<k>_B.ts`; the playlist is the same for every student.
+named `<k>_A.ts` / `<k>_B.ts`; the API writes the playlist (services/api/routes/playback.py).
 """
 import math
 import subprocess
@@ -11,18 +11,24 @@ from pathlib import Path
 
 import numpy as np
 
-from core.config import CODE_LEN, SEGMENT_SEC
+from core.config import AUDIO_SR, SEGMENT_SEC
 
 
 def ffmpeg(*args: str) -> None:
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", *args], check=True)
 
 
-def probe(path, entry: str, stream: str = "") -> float:
-    """One number from ffprobe, e.g. probe(f, "format=duration") or probe(f, "stream=r_frame_rate", "v:0")."""
-    cmd = ["ffprobe", "-v", "error", *(["-select_streams", stream] if stream else []),
-           "-show_entries", entry, "-of", "csv=p=0", str(path)]
+def probe(path, entry: str) -> float:
+    """One number from ffprobe, e.g. probe(f, "format=duration")."""
+    cmd = ["ffprobe", "-v", "error", "-show_entries", entry, "-of", "csv=p=0", str(path)]
     return float(subprocess.check_output(cmd, text=True).split()[0])
+
+
+def has_audio(path) -> bool:
+    """True if the file has a sound track (a screen recording may have none)."""
+    out = subprocess.check_output(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries",
+                                   "stream=index", "-of", "csv=p=0", str(path)], text=True)
+    return bool(out.strip())
 
 
 def probe_times(path) -> tuple[float, float]:
@@ -46,13 +52,18 @@ def read_frames(path, w: int, h: int, fps: float | None = None, start: float = 0
     proc.wait()
 
 
-def prefetch(items, depth: int = 2):
-    """Iterate `items` in a background thread, `depth` ahead: ffmpeg decodes the next frames while the model works."""
+def prefetch(*sources, depth: int = 2):
+    """Iterate one or more iterables, each in its own background thread, at most `depth` items ahead.
+
+    Items come out as they arrive, from whichever source has one. With one source (ffmpeg's frames) the
+    next frames are decoded while the model works; with several (one generator per GPU on Modal) their
+    progress is read all at once.
+    """
     import queue
     import threading
     q, end = queue.Queue(depth), object()
 
-    def pump():
+    def pump(items):
         try:
             for item in items:
                 q.put(item)
@@ -60,17 +71,22 @@ def prefetch(items, depth: int = 2):
         except Exception as error:  # handed over and raised in the consuming thread
             q.put(error)
 
-    threading.Thread(target=pump, daemon=True).start()
-    while (item := q.get()) is not end:
-        if isinstance(item, Exception):
+    for items in sources:
+        threading.Thread(target=pump, args=(items,), daemon=True).start()
+    running = len(sources)
+    while running:
+        item = q.get()
+        if item is end:
+            running -= 1
+        elif isinstance(item, Exception):
             raise item
-        yield item
+        else:
+            yield item
 
 
-def extract_audio(src, dst, start: float = 0, length: float | None = None, sr: int = 16000) -> None:
-    """Mono wav at the sample rate the audio watermark works at."""
-    cut = ["-ss", str(start)] + (["-t", str(length)] if length else [])
-    ffmpeg(*cut, "-i", str(src), "-vn", "-ac", "1", "-ar", str(sr), str(dst))
+def extract_audio(src, dst, start: float, length: float) -> None:
+    """Mono wav at the sample rate the audio watermark works at (AUDIO_SR)."""
+    ffmpeg("-ss", str(start), "-t", str(length), "-i", str(src), "-vn", "-ac", "1", "-ar", str(AUDIO_SR), str(dst))
 
 
 def open_encoder(dst, w: int, h: int, fps: int = 30, seg_sec: int = SEGMENT_SEC):
@@ -103,29 +119,3 @@ def package(video, audio, out_dir, variant: str, seg_sec: int = SEGMENT_SEC) -> 
     files = sorted(out_dir.glob(f"*_{variant}.ts"), key=lambda p: int(p.stem.split("_")[0]))
     with ThreadPoolExecutor(8) as pool:  # one ffprobe per file, several at a time
         return list(pool.map(probe_times, files))
-
-
-def splice(paths, dst) -> None:
-    """Join segment files byte for byte: what a player receives is exactly this stream."""
-    with open(dst, "wb") as out:
-        for p in paths:
-            out.write(Path(p).read_bytes())
-
-
-# --- pure helpers used by the catalog service -------------------------------------------------
-def segment_key(video_id: str, rendition: str, k: int, variant: str) -> str:
-    return f"{video_id}/{rendition}/{k}_{variant}.ts"
-
-
-def variant_for(code, k: int) -> str:
-    """Variant a student with this code is served for segment k."""
-    return "AB"[int(code[k % CODE_LEN])]
-
-
-def playlist(video_id: str, rendition: str, durations) -> str:
-    """The shared VOD playlist. Every student gets these exact URLs; the gateway picks A or B."""
-    lines = ["#EXTM3U", "#EXT-X-VERSION:3", f"#EXT-X-TARGETDURATION:{math.ceil(max(durations))}",
-             "#EXT-X-MEDIA-SEQUENCE:0", "#EXT-X-PLAYLIST-TYPE:VOD"]
-    for k, d in enumerate(durations):
-        lines += [f"#EXTINF:{d:.3f},", f"/media/{video_id}/{rendition}/{k}.ts"]
-    return "\n".join(lines + ["#EXT-X-ENDLIST", ""])

@@ -35,7 +35,6 @@ export type Lecture = {
   watched?: boolean // for the caller
   viewers?: number // students who have watched it (on the watch page only)
 }
-export type Video = Lecture
 
 export type Student = {
   id: string
@@ -50,7 +49,6 @@ export type Verdict = {
   videos?: string[] // titles of the course's videos whose tag the leak carries
   first_seen?: string // when the identified person first streamed one of them (ISO)
   // Everything below is missing when `reason` is set.
-  student?: string // the person's email and role, e.g. "a@b.c (teacher)"
   person?: { name: string; email: string; role: Role }
   posterior?: number
   match?: [number, number] // [positions where the best code agrees, positions observed]

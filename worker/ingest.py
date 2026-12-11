@@ -10,7 +10,6 @@ import bus
 import logs
 import modal_runner
 
-RENDITION = "720p"
 log = logging.getLogger("ingest")
 
 
@@ -39,7 +38,7 @@ async def handle(message: dict):
         return  # returning acks the message: no retry
     report = result["report"] | {"timings": result["timings"]}  # seconds per stage, stored with the report
     log.info("video ready", extra={"video_id": video_id, "timings": result["timings"]})
-    ready = {"video_id": video_id, "rendition": RENDITION, "segments": result["segments"], "report": report}
+    ready = {"video_id": video_id, "segments": result["segments"], "report": report}
     await bus.publish("events", "video.ready", ready)
 
 

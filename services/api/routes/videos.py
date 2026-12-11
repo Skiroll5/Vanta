@@ -78,7 +78,7 @@ async def upload_video(
     await db.commit()
 
     await publish("commands", "ingest.video", {
-        "video_id": str(video_id), "raw_key": raw_key, "tag": video_tag(video_id), "user_id": str(user["id"]),
+        "video_id": str(video_id), "raw_key": raw_key, "tag": video_tag(video_id),
     })
     return {"video": public(video)}
 

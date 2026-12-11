@@ -1,7 +1,7 @@
 import { FileVideo } from 'lucide-react'
 import { Link } from 'react-router'
 import { Badge } from '@/components/ui/badge'
-import { formatDuration, formatRelative } from '@/lib/format'
+import { formatDuration, formatRelative, timingsText } from '@/lib/format'
 import type { Case } from '@/lib/types'
 import CaseResult from './CaseResult'
 import CaseTimeline from './CaseTimeline'
@@ -13,14 +13,6 @@ function StatusBadge({ c }: { c: Case }) {
     return <Badge className="bg-protected-soft text-protected-foreground">Identified</Badge>
   }
   return <Badge variant="outline">Inconclusive</Badge>
-}
-
-// "startup: 21 s", one stage per line, for the hover text of "analysed in".
-function timingsText(timings: Record<string, number> | null) {
-  if (!timings) return undefined
-  return Object.entries(timings)
-    .map(([stage, seconds]) => `${stage}: ${seconds} s`)
-    .join('\n')
 }
 
 // One case in full: what was uploaded, by whom, and the progress or the result.
