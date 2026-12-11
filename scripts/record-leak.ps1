@@ -3,8 +3,8 @@
 # Example: .\scripts\record-leak.ps1 -Email student1@vanta.local -Course "Intro to Networks" -Video "Lecture 1"
 param(
   [string]$Email  = "student1@vanta.local",   # whose leak to simulate (a local demo account)
-  [string]$Course = "Intro to Networks",
-  [string]$Video  = "test01",
+  [string]$Course = "Tecnologie web",
+  [string]$Video  = "Lezione 1",
   [string]$Out    = "",                       # default: leak_<name>.mp4
   [string]$Base   = "http://localhost:5173/api"
 )
