@@ -45,12 +45,19 @@ async def consume(queue_name: str, handler):
     # declare_queue (passive: only checks it exists) registers the queue on the robust channel, so after
     # a lost connection it is re-declared and this consumer restarted. get_queue(ensure=False) is not.
     queue = await channel.declare_queue(queue_name, passive=True)
+    # Failures per message id. Counted here because RabbitMQ does not count a nack with requeue
+    # towards x-delivery-limit, so a message that always fails would otherwise be retried forever.
+    failures: dict[str, int] = {}
     async with queue.iterator() as messages:
         async for message in messages:
+            envelope = json.loads(message.body)
             try:
-                await handler(json.loads(message.body))
+                await handler(envelope)
                 await message.ack()
+                failures.pop(envelope["id"], None)
             except Exception:
-                attempt = int(message.headers.get("x-delivery-count", 0)) + 1
+                attempt = failures[envelope["id"]] = failures.get(envelope["id"], 0) + 1
                 log.exception("handler failed (attempt %d)", attempt)
+                if attempt >= MAX_ATTEMPTS:
+                    del failures[envelope["id"]]
                 await message.nack(requeue=attempt < MAX_ATTEMPTS)

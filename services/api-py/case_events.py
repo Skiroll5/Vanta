@@ -55,6 +55,8 @@ async def handle_case_event(message: dict):
     Safe to run twice: a case that is already done is left alone.
     """
     kind, data = message["type"], message["data"]
+    if not kind.startswith("case."):  # api.events also carries video.* events, which have no case_id
+        return
     case_id = UUID(data["case_id"])
     async with Session() as db:
         if kind == "case.progress":
