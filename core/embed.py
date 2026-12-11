@@ -74,7 +74,7 @@ def embed_video_segment(models: Models, frames: np.ndarray, k: int, tag: int, ga
     """One segment of RGB frames (n, H, W, 3) uint8 -> (frames_A, frames_B), same shape."""
     import torch
     import torch.nn.functional as F
-    n, h, w, _ = frames.shape
+    _, h, w, _ = frames.shape
     low_w = round(VIDEO_EMBED_H * w / h / 2) * 2
     results = []
     with torch.no_grad():

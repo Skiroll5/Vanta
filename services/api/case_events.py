@@ -26,8 +26,8 @@ async def decide(db, course_id, evidence: dict) -> dict:
     videos = [v for v in await db.scalars(select(Video).where(Video.course_id == course_id))
               if video_tag(v.id) == tag]
     if not videos:
-        return {"verdict": "INCONCLUSIVE", "reason": "The recording is watermarked, but from a lecture that is "
-                f"not in this course (video tag {tag})."}
+        return {"verdict": "INCONCLUSIVE", "reason": "The recording is watermarked, but from a lecture "
+                f"that is not in this course (video tag {tag})."}
 
     # people with a code in this course who streamed one of those videos, and when they first did
     first = func.min(VideoView.first_seen).label("first_seen")

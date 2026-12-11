@@ -25,7 +25,8 @@ PUBLIC = ("id", "filename", "status", "progress_stage", "progress_done", "progre
 def public(case, opener: str) -> dict:
     """The case as JSON. processing_seconds: from the upload being stored to done (or failed)."""
     took = round((case.finished_at - case.created_at).total_seconds()) if case.finished_at else None
-    return camel({name: getattr(case, name) for name in PUBLIC} | {"opened_by": opener, "processing_seconds": took})
+    extra = {"opened_by": opener, "processing_seconds": took}
+    return camel({name: getattr(case, name) for name in PUBLIC} | extra)
 
 
 @router.post("/{id}/cases", status_code=201)

@@ -35,7 +35,8 @@ line-length = 110
 select = ["E", "F", "I"]
 
 [tool.pytest.ini_options]
-pythonpath = ["."]  # the tests import main, auth, ... like the app does
+# The tests import main, auth, ... like the app does; the repo root is added for core/ (test_watermark.py)
+pythonpath = [".", "../.."]
 asyncio_mode = "auto"
 # One event loop for the whole run: the database connections are made on it and reused by every test
 asyncio_default_fixture_loop_scope = "session"

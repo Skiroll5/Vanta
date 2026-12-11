@@ -29,11 +29,17 @@ enrolled student, a student who is not in the course, and someone not signed in,
 code (164 checks). It also checks that the course list is filtered per person, that students never see
 the invitation code, and that a forged or expired session is refused.
 
+`tests/test_watermark.py` checks the watermark logic without a GPU or a database: the 16-bit header survives a
+round trip and its checksum catches any flipped bit; the clock fit recovers a sped-up or trimmed leak and
+does not lock on noise; every course has 127 codes, any two at least 6 apart; and the verdict names the
+right person on clean evidence but nobody when too little was observed or the leaker is not on the list.
+It imports `core/` from the repo root (`pythonpath` in `pyproject.toml`).
+
 ```
 uv run pytest
 ```
 
-It needs only Postgres from `docker-compose.yml` (localhost:5432): `tests/conftest.py` creates a fresh
+The permission tests need only Postgres from `docker-compose.yml` (localhost:5432): `tests/conftest.py` creates a fresh
 `vanta_test` database from the migrations on every run, and rolls back whatever each request writes, so the
 tests never touch the real data, RabbitMQ or the bucket.
 
@@ -46,7 +52,7 @@ tests never touch the real data, RabbitMQ or the bucket.
 - `codebook.py` the per-person watermark codes; `verdict.py` the rule that names (or doesn't name) a leaker
 - `bus.py` RabbitMQ; `storage.py` S3; `video_events.py` and `case_events.py` apply worker events to the database
 - `logs.py` one JSON object per log line (uvicorn's lines too), which Alloy ships to Loki
-- `tests/` the permission tests (see Tests)
+- `tests/` the permission and watermark tests (see Tests)
 
 ## Endpoints
 

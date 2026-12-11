@@ -29,13 +29,13 @@ vanta/
 ├── infra/seaweedfs/          s3.json (local dev S3 key and secret)
 ├── infra/vps/                SeaweedFS-only compose file for the VPS (not deployed from here)
 ├── modal_app/app.py          the Modal app `vanta` (ingest generator, GPU Embedder, forensic)
-├── core/                     watermark embed / package code that runs on Modal
+├── core/                     the watermark, run on Modal: header, embed, detect, clock fit, evidence, HLS
 ├── web/                      React app (Dockerfile + nginx.conf: built, then served by nginx)
 │   └── src/
-│       ├── components/       AppShell, Sidebar, route guards, course cards, ui/ (shadcn)
+│       ├── components/       AppShell, sidebar, route guards, course, player, investigation, users, ui/ (shadcn)
 │       ├── config/nav.ts     sidebar menu and who may see each item
-│       ├── lib/              api.ts (fetch helper), useApi.ts, auth.tsx (session context)
-│       └── pages/            Login, Home, Users, Courses, CourseDetail
+│       ├── lib/              api.ts (fetch helper), useApi.ts, auth.tsx (session context), types.ts, format.ts
+│       └── pages/            Login, Signup, Dashboard, Courses, CourseDetail, Lecture, Investigations, Users, Profile
 ├── services/api/             FastAPI API (see its README.md for every file)
 │   ├── alembic/versions/     database migrations
 │   ├── routes/               courses, videos, playback, cases, users
@@ -278,7 +278,7 @@ pgAdmin is at http://localhost:5050 (`admin@example.com` / `admin_dev`). To conn
 | root | `docker compose exec api python seed.py` | Insert the dev users (safe to run twice) |
 | root | `docker compose down` | Stop the containers (data is kept in volumes) |
 | `services/api` | `uv run ruff check .` | Lint |
-| `services/api` | `uv run pytest` | Permission tests: every endpoint as each role (needs Postgres from Compose) |
+| `services/api` | `uv run pytest` | Permission tests (every endpoint as each role, needs Postgres from Compose) and watermark tests (header, clock fit, codes, verdict) |
 | `web` | `npx tsc -b` | Type-check |
 | `web` | `npm run lint` | Lint |
 
@@ -286,7 +286,7 @@ pgAdmin is at http://localhost:5050 (`admin@example.com` / `admin_dev`). To conn
 
 - The session cookie is not marked `Secure` outside production, and there is no CSRF token beyond `SameSite=Lax`.
 - The sidebar layout is desktop-first.
-- The only automated tests are the API's permission tests (`services/api/tests/`); there are no web app or end-to-end tests.
+- The automated tests (`services/api/tests/`) cover the API's permissions and the watermark logic (header, clock fit, codes, verdict). There are no web app or end-to-end tests, and embedding and detection on the GPU are checked by hand: an upload and a leak case after each Modal deploy.
 - Files live in an S3 bucket (SeaweedFS) behind `services/api/storage.py`; there is no reverse proxy in the repo (Caddy for the VPS is described, not configured), and the dev key and secret are in git.
 - The API plays the catalog role; there is no separate catalog service and no realtime/SSE service (the page polls).
 - Logs only: no metrics (Prometheus) or traces, and no alerting in Grafana. Grafana opens without a login, which is fine only on a local machine.
