@@ -62,7 +62,7 @@ worker <-- progress dicts from Modal; publishes video.progress / video.ready / v
 2. The worker is only a bridge: it calls the Modal function `ingest` and turns every progress update (`download`, `probe`, `embed i/N` per segment, `package`, `upload i/N`) into a `video.progress` event. It also times each stage; the timings are stored in the video's report, and the API returns `processingSeconds` (upload stored to ready) with them.
 3. Modal downloads the raw video from S3, uses its Volume `vanta-jobs` only as scratch space shared between the CPU and GPU containers, uploads the segments to S3 and writes `hls/<id>/manifest.json` last. If a job is redelivered and the manifest already exists, Modal returns it without redoing the work.
 4. Any error in the worker (Modal not deployed, an unreadable video, ...) becomes `video.failed` with the message, so the page shows `failed` instead of `processing` forever.
-5. The API consumes the events and updates the `videos` row; the web page polls every 2 s. Students see only `ready` videos.
+5. The API consumes the events and updates the `videos` row; the course page polls every 1.5 s while a lecture is processing. Students see only `ready` videos.
 
 ## Playback
 
