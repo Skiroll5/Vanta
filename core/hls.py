@@ -6,6 +6,7 @@ named `<k>_A.ts` / `<k>_B.ts`; the playlist is the same for every student.
 """
 import math
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -22,6 +23,14 @@ def probe(path, entry: str, stream: str = "") -> float:
     cmd = ["ffprobe", "-v", "error", *(["-select_streams", stream] if stream else []),
            "-show_entries", entry, "-of", "csv=p=0", str(path)]
     return float(subprocess.check_output(cmd, text=True).split()[0])
+
+
+def probe_times(path) -> tuple[float, float]:
+    """(start_time, duration) of a file from one ffprobe call."""
+    out = subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "format=start_time,duration",
+                                   "-of", "default=nw=1", str(path)], text=True)
+    values = dict(line.split("=", 1) for line in out.split())
+    return float(values["start_time"]), float(values["duration"])
 
 
 def read_frames(path, w: int, h: int, fps: float | None = None, start: float = 0, length: float | None = None,
@@ -71,7 +80,8 @@ def package(video, audio, out_dir, variant: str, seg_sec: int = SEGMENT_SEC) -> 
     ffmpeg(*src, *codec, "-f", "segment", "-segment_times", cuts, "-segment_format", "mpegts",
            "-reset_timestamps", "0", str(out_dir / f"%d_{variant}.ts"))
     files = sorted(out_dir.glob(f"*_{variant}.ts"), key=lambda p: int(p.stem.split("_")[0]))
-    return [(probe(f, "format=start_time"), probe(f, "format=duration")) for f in files]
+    with ThreadPoolExecutor(8) as pool:  # one ffprobe per file, several at a time
+        return list(pool.map(probe_times, files))
 
 
 def splice(paths, dst) -> None:

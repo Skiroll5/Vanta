@@ -25,7 +25,7 @@ vanta/
 ├── infra/seaweedfs/          s3.json (local dev S3 key and secret)
 ├── infra/vps/                SeaweedFS-only compose file for the VPS (not deployed from here)
 ├── modal_app/app.py          the Modal app `vanta` (ingest generator, GPU Embedder, forensic)
-├── core/                     watermark embed / package / quality-gate code that runs on Modal
+├── core/                     watermark embed / package code that runs on Modal
 ├── web/                      React app
 │   └── src/
 │       ├── components/       AppShell, Sidebar, route guards, course cards, ui/ (shadcn)
@@ -54,14 +54,14 @@ Removing a student is a soft removal: they lose access at once, but their enroll
 ```
 API --raw/<id>.mp4--> S3 bucket
 API --ingest.video--> RabbitMQ --> worker --remote_gen(video_id, raw_key, tag)--> Modal
-Modal: S3 raw --> probe, embed on GPU, package, quality gate --> S3 hls/<id>/720p/<k>_A.ts, <k>_B.ts, manifest.json
+Modal: S3 raw --> probe, embed on GPU, package --> S3 hls/<id>/720p/<k>_A.ts, <k>_B.ts, manifest.json
 worker <-- progress dicts from Modal; publishes video.progress / video.ready / video.failed --> API --> videos row
 ```
 
 1. A teacher (or admin) uploads a video on the course page. The API streams it into the S3 bucket as `raw/<videoId><ext>` (deleting its temp file) and publishes `ingest.video`.
-2. The worker is only a bridge: it calls the Modal function `ingest` and turns every progress update (`probe`, `download`, `embed i/N`, `package`, `upload i/N`) into a `video.progress` event.
+2. The worker is only a bridge: it calls the Modal function `ingest` and turns every progress update (`download`, `probe`, `embed i/N` per segment, `package`, `upload i/N`) into a `video.progress` event.
 3. Modal downloads the raw video from S3, uses its Volume `vanta-jobs` only as scratch space shared between the CPU and GPU containers, uploads the segments to S3 and writes `hls/<id>/manifest.json` last. If a job is redelivered and the manifest already exists, Modal returns it without redoing the work.
-4. Any error in the worker (Modal not deployed, quality gate failed, ...) becomes `video.failed` with the message, so the page shows `failed` instead of `processing` forever.
+4. Any error in the worker (Modal not deployed, an unreadable video, ...) becomes `video.failed` with the message, so the page shows `failed` instead of `processing` forever.
 5. The API consumes the events and updates the `videos` row; the web page polls every 2 s. Students see only `ready` videos.
 
 ## Playback

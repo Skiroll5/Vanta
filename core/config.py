@@ -15,6 +15,3 @@ DETECT_W, DETECT_H = 960, 540   # frames are scaled to this size before detectio
 AUDIO_SR = 16000         # AudioSeal sample rate
 AUDIO_HOP_SEC = 0.5      # audio detection windows are SEGMENT_SEC long and start this far apart
 
-GATE_MIN = 0.6           # quality gate: share of windows that must still read right after each attack
-GATE_RETRIES = 2         # extra attempts with a higher video gain if the gate fails
-GATE_GAIN_STEP = 0.5

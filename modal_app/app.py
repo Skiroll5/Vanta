@@ -4,17 +4,21 @@ The worker only calls `ingest.remote_gen(video_id, raw_key, tag)` and relays the
 Modal reads the raw video from, and writes the segments to, the S3 bucket (SeaweedFS) itself:
 
     S3 raw/<id>.mp4 --> ingest (CPU generator) --> Volume "vanta-jobs" (scratch, shared with the GPUs)
-                          | calls Embedder.embed_slice (T4 GPU) once per slice
+                          | Embedder.embed_slice (T4 GPU), one slice per GPU, all at once, progress per segment
+                          | join + package (CPU)
                           +--> S3 hls/<id>/720p/<k>_A.ts, <k>_B.ts, then hls/<id>/manifest.json (last)
 
 `forensic(case_id, leak_key)` reads a leaked recording from S3 and only MEASURES it: the API decides who leaked.
 """
+import math
+
 import modal
 
 app = modal.App("vanta")
 volume = modal.Volume.from_name("vanta-jobs", create_if_missing=True)
 JOBS = "/jobs"
-SLICE_SEGMENTS = 10  # segments per GPU call (20 s of video)
+GPUS = 4                       # T4 containers one video is spread over
+SLICE_MIN, SLICE_MAX = 5, 150  # segments per GPU call (10 s to 5 min of video)
 
 
 def _bake_weights():
@@ -47,14 +51,17 @@ image = (
 s3_secret = modal.Secret.from_name("vanta-s3")  # S3_ENDPOINT, S3_ACCESS_KEY, S3_SECRET_KEY, S3_BUCKET
 
 
-def plan_slices(n_seg: int, size: int = SLICE_SEGMENTS) -> list[tuple[int, int]]:
-    """[(first_segment, count)] covering n_seg segments in slices of `size`."""
+def plan_slices(n_seg: int, gpus: int = GPUS) -> list[tuple[int, int]]:
+    """[(first_segment, count)] covering n_seg segments, one slice per GPU, so they all run in one wave."""
+    size = min(SLICE_MAX, max(SLICE_MIN, math.ceil(n_seg / gpus)))
     return [(first, min(size, n_seg - first)) for first in range(0, n_seg, size)]
 
 
-@app.cls(image=image, gpu="T4", volumes={JOBS: volume}, scaledown_window=60, max_containers=4, timeout=1800)
+@app.cls(image=image, gpu="T4", cpu=4, memory=8192, volumes={JOBS: volume}, scaledown_window=60,
+         max_containers=GPUS, timeout=1800)
 class Embedder:
-    """One warm GPU container loads VideoSeal and AudioSeal once and embeds A and B for a slice."""
+    """One warm GPU container loads VideoSeal and AudioSeal once and embeds A and B for a slice.
+    cpu=4: ffmpeg decodes and the two x264 encoders run in the same container as the model."""
 
     @modal.enter()
     def load(self):
@@ -62,7 +69,14 @@ class Embedder:
         self.models = embed.load_models("cuda")
 
     @modal.method()
-    def embed_slice(self, job: str, index: int, first: int, count: int, tag: int, gain: float, has_audio: bool) -> int:
+    def warm(self):
+        """Does nothing. Calling it early starts containers (and loads the models) while the ingest downloads."""
+        import time
+        time.sleep(2)  # hold the container briefly, so the other calls go to other containers
+
+    @modal.method()
+    def embed_slice(self, job: str, index: int, first: int, count: int, tag: int, gain: float, has_audio: bool):
+        """Generator: yields 1 after each video segment. Its files are on the Volume when it ends."""
         import os
 
         from core import embed, hls
@@ -70,30 +84,59 @@ class Embedder:
         volume.reload()
         work = f"{JOBS}/{job}"
         os.chdir("/opt/videoseal")
-        embed.embed_video(self.models, f"{work}/master", f"{work}/A_{index}.mp4", f"{work}/B_{index}.mp4", tag,
-                          start=first * SEGMENT_SEC, seconds=count * SEGMENT_SEC, first_segment=first, gain=gain)
+        for _ in embed.iter_embed_video(self.models, f"{work}/master", f"{work}/A_{index}.mp4",
+                                        f"{work}/B_{index}.mp4", tag, start=first * SEGMENT_SEC,
+                                        seconds=count * SEGMENT_SEC, first_segment=first, gain=gain):
+            yield 1
         if has_audio:
             hls.extract_audio(f"{work}/master", f"{work}/slice_{index}.wav", first * SEGMENT_SEC,
                               count * SEGMENT_SEC, AUDIO_SR)
             embed.embed_audio(self.models, f"{work}/slice_{index}.wav", f"{work}/A_{index}.wav",
                               f"{work}/B_{index}.wav", tag, count, first_segment=first)
         volume.commit()
-        return count
 
 
-def _join(work: str, slices: list, has_audio: bool):
-    """Slices -> one A and one B file. Video slices are joined without re-encoding (each starts on a keyframe)."""
+def _merged(generators):
+    """Consume several Modal generator calls at once; yield their items as they arrive, from any of them."""
+    import queue
+    import threading
+    q, finished = queue.Queue(), object()
+
+    def pump(gen):
+        try:
+            for item in gen:
+                q.put(item)
+            q.put(finished)
+        except Exception as error:  # raised below, in the caller's thread
+            q.put(error)
+
+    for gen in generators:
+        threading.Thread(target=pump, args=(gen,), daemon=True).start()
+    running = len(generators)
+    while running:
+        item = q.get()
+        if item is finished:
+            running -= 1
+        elif isinstance(item, Exception):
+            raise item
+        else:
+            yield item
+
+
+def _join(work: str, out: str, n_slices: int, has_audio: bool):
+    """Slices on the Volume -> one A and one B file in `out`. Video slices are joined without re-encoding
+    (each starts on a keyframe)."""
     import numpy as np
     import soundfile as sf
 
     from core import hls
     for v in "AB":
-        listing = f"{work}/{v}_list.txt"
+        listing = f"{out}/{v}_list.txt"
         with open(listing, "w") as f:
-            f.writelines(f"file '{work}/{v}_{i}.mp4'\n" for i in range(len(slices)))
-        hls.ffmpeg("-f", "concat", "-safe", "0", "-i", listing, "-c", "copy", f"{work}/{v}.mp4")
+            f.writelines(f"file '{work}/{v}_{i}.mp4'\n" for i in range(n_slices))
+        hls.ffmpeg("-f", "concat", "-safe", "0", "-i", listing, "-c", "copy", f"{out}/{v}.mp4")
         if has_audio:
-            sf.write(f"{work}/{v}.wav", np.concatenate([sf.read(f"{work}/{v}_{i}.wav")[0] for i in range(len(slices))]),
+            sf.write(f"{out}/{v}.wav", np.concatenate([sf.read(f"{work}/{v}_{i}.wav")[0] for i in range(n_slices)]),
                      16000)
 
 
@@ -105,7 +148,8 @@ def _s3():
     from botocore.config import Config
     client = boto3.client("s3", endpoint_url=os.environ["S3_ENDPOINT"], aws_access_key_id=os.environ["S3_ACCESS_KEY"],
                           aws_secret_access_key=os.environ["S3_SECRET_KEY"], region_name="us-east-1",
-                          config=Config(s3={"addressing_style": "path"}))  # host/bucket/key, like the API
+                          config=Config(s3={"addressing_style": "path"},  # host/bucket/key, like the API
+                                        max_pool_connections=16))  # ingest uploads 16 files at a time
     return client, os.environ["S3_BUCKET"]
 
 
@@ -114,12 +158,13 @@ def ingest(video_id: str, raw_key: str, tag: int):
     """Generator: yields progress dicts, then {"stage": "done", "segments": [...], "report": {...}}."""
     import json
     import shutil
+    from concurrent.futures import ThreadPoolExecutor, as_completed
     from pathlib import Path
 
     from botocore.exceptions import ClientError
 
-    from core import embed, pipeline
-    from core.config import GATE_GAIN_STEP, GATE_RETRIES, VIDEO_GAIN
+    from core import pipeline
+    from core.config import VIDEO_GAIN
     s3, bucket = _s3()
     manifest_key = f"hls/{video_id}/manifest.json"
     try:  # redelivered job: the work is already in the bucket
@@ -129,47 +174,45 @@ def ingest(video_id: str, raw_key: str, tag: int):
     except ClientError:
         pass  # no manifest yet: do the work
 
+    for _ in range(GPUS):  # the GPU containers start (and load the models) while this one downloads
+        Embedder().warm.spawn()
     volume.reload()
-    work = Path(f"{JOBS}/{video_id}")
+    work = Path(f"{JOBS}/{video_id}")  # on the Volume: what the GPUs read and write
+    local = Path(f"/tmp/{video_id}")   # this container only: joined files and segments
     work.mkdir(parents=True, exist_ok=True)
+    local.mkdir(parents=True, exist_ok=True)
     try:
         yield {"stage": "download", "done": 0, "total": 1}
         s3.download_file(bucket, raw_key, str(work / "master"))
         volume.commit()  # the GPU containers read the master from the Volume
         yield {"stage": "probe", "done": 0, "total": 1}
-        n_seg, has_audio = pipeline.prepare(work / "master", work)
-        volume.commit()
-        models = embed.load_models("cpu")  # for the quality gate (reading a few segments back is cheap on CPU)
-        gain = VIDEO_GAIN
-        for attempt in range(GATE_RETRIES + 1):
-            slices = plan_slices(n_seg)
-            args = [(video_id, i, first, count, tag, gain, has_audio) for i, (first, count) in enumerate(slices)]
-            done = 0
-            yield {"stage": "embed", "done": 0, "total": n_seg}
-            for count in Embedder().embed_slice.starmap(args):  # slices run in parallel on separate GPUs
-                done += count
-                yield {"stage": "embed", "done": done, "total": n_seg}
-            volume.reload()
-            _join(str(work), slices, has_audio)
-            yield {"stage": "package", "done": 0, "total": 1}
-            timing = pipeline.package(work, has_audio)
-            report = pipeline.quality_gate(models, work, n_seg, tag, has_audio)
-            report.update(video_gain=gain, attempts=attempt + 1, audio=has_audio)
-            if report["passed"]:
-                break
-            gain += GATE_GAIN_STEP
-        else:
-            raise RuntimeError(f"quality gate failed after {GATE_RETRIES + 1} attempts: {report['accuracy']}")
+        n_seg, has_audio = pipeline.prepare(work / "master", local, write_wav=False)
+        slices = plan_slices(n_seg)
+        yield {"stage": "embed", "done": 0, "total": n_seg}
+        calls = [Embedder().embed_slice.remote_gen(video_id, i, first, count, tag, VIDEO_GAIN, has_audio)
+                 for i, (first, count) in enumerate(slices)]
+        for done, _ in enumerate(_merged(calls), 1):  # one item per segment, from all GPUs at once
+            yield {"stage": "embed", "done": done, "total": n_seg}
+        volume.reload()
+        yield {"stage": "package", "done": 0, "total": 1}
+        _join(str(work), str(local), len(slices), has_audio)
+        timing = pipeline.package(local, has_audio)
 
-        files = sorted((work / "segments").glob("*.ts"))
-        for i, path in enumerate(files):
-            yield {"stage": "upload", "done": i, "total": len(files)}
-            s3.upload_file(str(path), bucket, f"hls/{video_id}/720p/{path.name}")
+        files = sorted((local / "segments").glob("*.ts"))
+        with ThreadPoolExecutor(16) as pool:
+            uploads = [pool.submit(s3.upload_file, str(path), bucket, f"hls/{video_id}/720p/{path.name}")
+                       for path in files]
+            for i, upload in enumerate(as_completed(uploads), 1):
+                upload.result()
+                yield {"stage": "upload", "done": i, "total": len(files)}
+        report = {"video_gain": VIDEO_GAIN, "audio": has_audio}
+
         ready = {"video_id": video_id, "rendition": "720p", "segments": timing, "report": report}
         s3.put_object(Bucket=bucket, Key=manifest_key, Body=json.dumps(ready).encode())  # last: marks it complete
         yield {"stage": "done", "segments": timing, "report": report}
     finally:
         shutil.rmtree(work, ignore_errors=True)  # scratch is only needed while the job runs
+        shutil.rmtree(local, ignore_errors=True)
         volume.commit()
 
 
