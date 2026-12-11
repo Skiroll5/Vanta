@@ -1,7 +1,7 @@
 import { SearchX } from 'lucide-react'
 import EmptyState from '@/components/common/EmptyState'
 import { Skeleton } from '@/components/ui/skeleton'
-import CaseCard from './CaseCard'
+import CaseBrowser from './CaseBrowser'
 import NewInvestigationDialog from './NewInvestigationDialog'
 import { useCases } from './useCases'
 
@@ -32,7 +32,7 @@ export default function CourseInvestigations({ courseId }: { courseId: string })
         />
       )}
 
-      {cases?.map((c) => <CaseCard key={c.id} c={c} />)}
+      {cases && cases.length > 0 && <CaseBrowser cases={cases} />}
     </div>
   )
 }

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Loader2, SearchX, ShieldCheck, Telescope } from 'lucide-react'
-import CaseCard from '@/components/investigation/CaseCard'
+import CaseBrowser from '@/components/investigation/CaseBrowser'
 import NewInvestigationDialog from '@/components/investigation/NewInvestigationDialog'
 import { isRunning, useCases } from '@/components/investigation/useCases'
 import EmptyState from '@/components/common/EmptyState'
@@ -85,7 +85,7 @@ export default function Investigations() {
               No {filters[filter].label.toLowerCase()} investigations.
             </p>
           )}
-          {visible?.map((c) => <CaseCard key={c.id} c={c} />)}
+          {visible && visible.length > 0 && <CaseBrowser cases={visible} />}
         </div>
       )}
     </>

@@ -1,20 +1,30 @@
 import { CircleHelp, ShieldCheck } from 'lucide-react'
 import UserAvatar from '@/components/common/UserAvatar'
 import RoleBadge from '@/components/users/RoleBadge'
-import type { Verdict } from '@/lib/types'
 import { formatDate } from '@/lib/format'
+import type { Verdict } from '@/lib/types'
 import CaseEvidence from './CaseEvidence'
 
 function Inconclusive({ v }: { v: Verdict }) {
   return (
-    <div className="flex gap-3 rounded-lg bg-muted/60 p-4">
+    <div className="flex gap-3">
       <CircleHelp className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
       <div>
-        <p className="font-medium">Inconclusive</p>
+        <p className="font-medium">Nobody could be named</p>
         <p className="mt-0.5 text-sm text-muted-foreground">
-          {v.reason ?? 'Not enough evidence to name one account.'}
+          {v.reason ?? 'There is not enough evidence to name one account.'}
         </p>
       </div>
+    </div>
+  )
+}
+
+// One labelled number or fact in the grid under the person.
+function Fact({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex flex-col gap-0.5 rounded-lg bg-muted/50 px-3 py-2">
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="truncate text-sm font-medium tabular-nums">{value}</dd>
     </div>
   )
 }
@@ -22,54 +32,42 @@ function Inconclusive({ v }: { v: Verdict }) {
 function Identified({ v }: { v: Verdict }) {
   // Cases analysed before `person` existed only have the "email (role)" text.
   const name = v.person?.name ?? v.student ?? 'Unknown account'
+  // With one candidate the probability is 1 by construction, so it says nothing: say why instead.
+  const confidence =
+    v.shortlist?.length === 1
+      ? 'Only viewer'
+      : v.posterior !== undefined
+        ? `${(v.posterior * 100).toFixed(1)}%`
+        : undefined
   const facts = [
-    v.match && `${v.match[0]}/${v.match[1]} watermark positions match`,
-    v.videos?.length && `Lecture: ${v.videos.join(', ')}`,
-    v.first_seen && `First streamed ${formatDate(v.first_seen)}`,
-  ].filter(Boolean)
+    v.match && { label: 'Watermark match', value: `${v.match[0]} of ${v.match[1]} positions` },
+    confidence && { label: 'Confidence', value: confidence },
+    v.videos?.length && { label: 'Lecture', value: v.videos.join(', ') },
+    v.first_seen && { label: 'First streamed', value: formatDate(v.first_seen) },
+  ].filter((f): f is { label: string; value: string } => !!f)
 
   return (
-    <div className="rounded-lg border border-protected/30 bg-protected-soft p-4">
-      <div className="flex items-center gap-1.5 text-xs font-semibold tracking-wide text-protected-foreground uppercase">
+    <div className="flex flex-col gap-4">
+      <p className="flex items-center gap-1.5 text-xs font-semibold tracking-wide text-protected-foreground uppercase">
         <ShieldCheck className="size-4" />
-        Identified
-      </div>
-
-      <div className="mt-3 flex items-center gap-3">
+        Leaked from this account
+      </p>
+      <div className="flex items-center gap-3">
         <UserAvatar name={name} size="lg" />
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <span className="truncate font-semibold">{name}</span>
             {v.person && <RoleBadge role={v.person.role} />}
           </div>
-          {v.person && (
-            <p className="truncate text-sm text-muted-foreground">
-              {v.person.email}
-            </p>
-          )}
+          {v.person && <p className="truncate text-sm text-muted-foreground">{v.person.email}</p>}
         </div>
-        {/* With one candidate the probability is 1 by construction, so it would say nothing:
-            the evidence is then the match count alone. */}
-        {v.shortlist?.length === 1 ? (
-          <p className="max-w-36 text-right text-xs text-muted-foreground">
-            The only account that streamed this lecture
-          </p>
-        ) : v.posterior !== undefined && (
-          <div className="text-right">
-            <p className="text-2xl leading-none font-semibold text-protected-foreground tabular-nums">
-              {(v.posterior * 100).toFixed(1)}%
-            </p>
-            <p className="mt-1 text-xs text-muted-foreground">confidence</p>
-          </div>
-        )}
       </div>
-
       {facts.length > 0 && (
-        <ul className="mt-3 flex flex-col gap-1 text-sm text-muted-foreground">
-          {facts.map((fact) => (
-            <li key={String(fact)}>{fact}</li>
+        <dl className="grid grid-cols-2 gap-2 xl:grid-cols-4">
+          {facts.map((f) => (
+            <Fact key={f.label} {...f} />
           ))}
-        </ul>
+        </dl>
       )}
     </div>
   )
@@ -77,7 +75,7 @@ function Identified({ v }: { v: Verdict }) {
 
 export default function CaseResult({ v }: { v: Verdict }) {
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-5">
       {v.verdict === 'IDENTIFIED' ? <Identified v={v} /> : <Inconclusive v={v} />}
       <CaseEvidence v={v} />
     </div>
