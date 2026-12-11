@@ -1,12 +1,12 @@
-# Python dependencies for the API (services/api-py), the workers (worker/) and the
+# Python dependencies for the API (services/api), the workers (worker/) and the
 # watermarking code that runs on Modal (core/, modal_app/).
-# API and worker versions match services/api-py/uv.lock and worker/uv.lock.
+# API and worker versions match services/api/uv.lock and worker/uv.lock.
 # Install with: pip install -r requirements.txt   (Python 3.12+)
 
 # --- Shared ---
 aio-pika==10.2.3          # RabbitMQ client
 
-# --- API (services/api-py) ---
+# --- API (services/api) ---
 fastapi==0.166.0
 uvicorn[standard]==0.56.0
 python-multipart==0.0.34  # file uploads

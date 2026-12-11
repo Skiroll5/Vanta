@@ -9,7 +9,7 @@ The UI and its user stories are described in [docs/ui-redesign.md](docs/ui-redes
 | Part | Tech |
 |---|---|
 | Frontend (`web/`) | React, TypeScript, Vite, Tailwind CSS, shadcn/ui |
-| API (`services/api-py/`) | Python (uv), FastAPI, async SQLAlchemy + Alembic, JWT (PyJWT), bcrypt, numpy (the verdict) |
+| API (`services/api/`) | Python (uv), FastAPI, async SQLAlchemy + Alembic, JWT (PyJWT), bcrypt, numpy (the verdict) |
 | Database | PostgreSQL 17 (Docker), pgAdmin for browsing it |
 | Queue | RabbitMQ (Docker) |
 | Storage | SeaweedFS S3 API (Docker locally, a VPS for the demo) |
@@ -32,7 +32,7 @@ vanta/
 │       ├── config/nav.ts     sidebar menu and who may see each item
 │       ├── lib/              api.ts (fetch helper), useApi.ts, auth.tsx (session context)
 │       └── pages/            Login, Home, Users, Courses, CourseDetail
-├── services/api-py/          FastAPI API (see its README.md for every file)
+├── services/api/             FastAPI API (see its README.md for every file)
 │   ├── alembic/versions/     database migrations
 │   ├── routes/               courses, videos, playback, cases, users
 │   ├── main.py, auth.py      app startup, login and the current_user / require_role checks
@@ -68,7 +68,7 @@ worker <-- progress dicts from Modal; publishes video.progress / video.ready / v
 
 Every user gets the same playlist (`/api/videos/<id>/720p.m3u8`) and the same segment URLs (`/api/media/<id>/720p/<k>.ts`). The API is the gateway: for each segment request it checks the cookie and that the user manages the course or is enrolled, then streams `hls/<id>/720p/<k>_A.ts` or `<k>_B.ts` from S3, depending on bit `k mod 16` of the student's code. The client never learns which variant it got. Because the same URL returns different bytes per student, segments are sent with `Cache-Control: private`. The access check and the code are remembered in memory for 60 s per (user, video), so most segment requests need no database query (a removed student keeps access for up to 60 s).
 
-A student's code comes from `enrollments.code_index`: unique per course, handed out from a per-course counter (`courses.next_code_index`) when the student joins, never reused. Removing a student is soft (`enrollments.removed_at`): they lose access but keep their row and code, so a removed student who leaked can still be named, and re-joining gives the same code. So a course holds at most 127 people (the 16-bit code table has 128 words, any two at least 6 bits apart; word 0, all variant A, is never handed out). The table is shuffled per course with a secret derived from `WATERMARK_SEED` (`services/api-py/codebook.py`), which only the API knows. Teachers and admins get their own code too: the first time one streams a video of the course, the API takes the next index from the same counter and stores it in `staff_codes`, so every person who ever streamed the course has a distinct code. Every viewer is also recorded in `video_views` (video, user, first time seen), written when the access check runs, so about once a minute per viewer. With `DEMO_HUD=true` the API also answers `/api/videos/<id>/my-code` and the player shows which variant the current segment is; with it off that route is 404.
+A student's code comes from `enrollments.code_index`: unique per course, handed out from a per-course counter (`courses.next_code_index`) when the student joins, never reused. Removing a student is soft (`enrollments.removed_at`): they lose access but keep their row and code, so a removed student who leaked can still be named, and re-joining gives the same code. So a course holds at most 127 people (the 16-bit code table has 128 words, any two at least 6 bits apart; word 0, all variant A, is never handed out). The table is shuffled per course with a secret derived from `WATERMARK_SEED` (`services/api/codebook.py`), which only the API knows. Teachers and admins get their own code too: the first time one streams a video of the course, the API takes the next index from the same counter and stores it in `staff_codes`, so every person who ever streamed the course has a distinct code. Every viewer is also recorded in `video_views` (video, user, first time seen), written when the access check runs, so about once a minute per viewer. With `DEMO_HUD=true` the API also answers `/api/videos/<id>/my-code` and the player shows which variant the current segment is; with it off that route is 404.
 
 ## Watermark structure
 
@@ -89,7 +89,7 @@ The watermark has two layers: an invisible **payload** inside every segment, and
 
 Every 2 s segment is encoded twice, as A and as B, which differ only in the variant field. VideoSeal carries 256 bits per frame, so the 16 bits are repeated 16 times and the detector averages the copies. AudioSeal carries the same 16 bits in the soundtrack. Because each segment says its own position, the detector does not need the leak to start at the beginning or play at normal speed: it fits a clock to the positions it reads (`core/clock.py`).
 
-**2. Person code: 16 bits, one per segment, repeating every 32 s** (`services/api-py/codebook.py`)
+**2. Person code: 16 bits, one per segment, repeating every 32 s** (`services/api/codebook.py`)
 
 A person's code is 16 bits. Bit `k mod 16` says whether they get segment `k` as A (0) or B (1). With 2 s segments the pattern repeats every 32 s, so a leak of about **32 s or more** shows every bit.
 
@@ -115,7 +115,7 @@ worker <-- progress, evidence; publishes case.progress / case.done / case.failed
 3. Modal runs detection on a **T4 GPU** (VideoSeal on CPU is far too slow for a 2-minute recording). It reads the watermark in short windows, votes the video tag, fits the playback clock (`core/clock.py`: the leak may be trimmed or sped up) and adds up A/B evidence per code position (`core/attribute.py`). It returns only measurements: `{tag, llr[16], observed, clock}`. "No watermark found" is a failure.
 4. The worker publishes `case.done` with the evidence (or `case.failed`, no retry). The API's `api.events` queue is bound to `case.*` as well as `video.*`.
 5. On `case.done` the API (`case_events.py`) takes the videos of the course whose tag (`video_tag`) equals the evidence tag, then the people with a code in the course (enrolled students, plus teachers or admins in `staff_codes`) who have a `video_views` row for one of those videos, and scores their codes (`codebook.code_for`). The tag only narrows the shortlist (it has 16 values, so two videos can share one); the codes decide who is named. If no video has that tag, or nobody streamed one, the case ends `INCONCLUSIVE` with a short reason (not failed).
-6. **Verdict rule** (`services/api-py/verdict.py`): a person is named (`IDENTIFIED`) only if the best candidate's posterior probability is at least 0.95 and the best and runner-up codes differ in at least 3 code positions that were actually observed in the leak (`K_MIN`), and the best code also matches the hard A/B reading of at least 80% of the observed positions (`MIN_MATCH`, 13 of 16). That last check is absolute: the posterior only compares candidates with each other, so without it a leak from someone not on the list (a removed student) would be pinned on whoever fits least badly. Otherwise the result is `INCONCLUSIVE` and only the shortlist is shown: it is better to name nobody than to accuse the wrong student. The verdict also stores the matched video titles and when the named person first streamed them.
+6. **Verdict rule** (`services/api/verdict.py`): a person is named (`IDENTIFIED`) only if the best candidate's posterior probability is at least 0.95 and the best and runner-up codes differ in at least 3 code positions that were actually observed in the leak (`K_MIN`), and the best code also matches the hard A/B reading of at least 80% of the observed positions (`MIN_MATCH`, 13 of 16). That last check is absolute: the posterior only compares candidates with each other, so without it a leak from someone not on the list (a removed student) would be pinned on whoever fits least badly. Otherwise the result is `INCONCLUSIVE` and only the shortlist is shown: it is better to name nobody than to accuse the wrong student. The verdict also stores the matched video titles and when the named person first streamed them.
 
 Run the forensic worker (needs Modal credentials and a deployed `vanta` app, see above):
 
@@ -143,11 +143,11 @@ docker compose up -d
 Create the environment files by copying the examples:
 
 ```powershell
-Copy-Item services/api-py/.env.example services/api-py/.env
+Copy-Item services/api/.env.example services/api/.env
 Copy-Item web/.env.example web/.env
 ```
 
-Then edit `services/api-py/.env`:
+Then edit `services/api/.env`:
 
 - `DATABASE_URL=postgres://vanta:vanta_dev@localhost:5432/vanta` (the values from `docker-compose.yml`)
 - `JWT_SECRET=` and `WATERMARK_SEED=`: two different long random strings. Generate each with:
@@ -169,7 +169,7 @@ echo "s3.bucket.create -name vanta" | docker compose exec -T seaweedfs weed shel
 Install packages, create the tables and add the dev users:
 
 ```powershell
-cd services/api-py
+cd services/api
 uv sync
 uv run alembic upgrade head
 uv run python seed.py
@@ -221,7 +221,7 @@ RabbitMQ (management UI http://localhost:15672, login `vanta` / `vanta_dev`) sta
 API (http://localhost:3001, interactive docs at http://localhost:3001/docs):
 
 ```powershell
-cd services/api-py
+cd services/api
 uv run uvicorn main:app --reload --port 3001
 ```
 
@@ -248,7 +248,7 @@ The browser only talks to the web app. Vite forwards anything under `/api` to th
 
 ## Dev accounts
 
-Created by `uv run python seed.py` (in `services/api-py`). Local development only.
+Created by `uv run python seed.py` (in `services/api`). Local development only.
 
 | Name | Email | Password | Role |
 |---|---|---|---|
@@ -268,17 +268,17 @@ pgAdmin is at http://localhost:5050 (`admin@example.com` / `admin_dev`). To conn
 1. `POST /login` checks the password against the bcrypt hash in Postgres, signs a JWT that lasts one hour, and sets it in an `httpOnly`, `SameSite=Lax` cookie (`vanta_session`). JavaScript on the page can never read it.
 2. The browser sends the cookie on every same-origin request by itself. The Vite proxy keeps the API same-origin during development.
 3. On page load the web app calls `GET /me` to learn whether a session exists (`web/src/lib/auth.tsx`). `POST /logout` clears the cookie.
-4. `current_user` (`services/api-py/auth.py`) verifies the signature and expiry. `require_role("admin")` checks the role claim. The server is the only real enforcement.
+4. `current_user` (`services/api/auth.py`) verifies the signature and expiry. `require_role("admin")` checks the role claim. The server is the only real enforcement.
 5. The UI hides what a role may not use (`web/src/config/nav.ts`, `RoleRoute`), which is only a convenience. A 401 response clears the session in the UI and returns the user to the login page.
 
 ## Useful commands
 
 | Where | Command | What it does |
 |---|---|---|
-| `services/api-py` | `uv run alembic revision --autogenerate -m "..."` | Write a new migration after editing `models.py` |
-| `services/api-py` | `uv run alembic upgrade head` | Apply pending migrations |
-| `services/api-py` | `uv run python seed.py` | Insert the dev users (safe to run twice) |
-| `services/api-py` | `uv run ruff check .` | Lint |
+| `services/api` | `uv run alembic revision --autogenerate -m "..."` | Write a new migration after editing `models.py` |
+| `services/api` | `uv run alembic upgrade head` | Apply pending migrations |
+| `services/api` | `uv run python seed.py` | Insert the dev users (safe to run twice) |
+| `services/api` | `uv run ruff check .` | Lint |
 | `web` | `npx tsc -b` | Type-check |
 | `web` | `npm run lint` | Lint |
 | `worker` | `uv run --env-file .env python ingest.py` | Start the ingest worker |
@@ -290,7 +290,7 @@ pgAdmin is at http://localhost:5050 (`admin@example.com` / `admin_dev`). To conn
 - The session cookie is not marked `Secure` outside production, and there is no CSRF token beyond `SameSite=Lax`.
 - The sidebar layout is desktop-first.
 - There are no automated tests yet.
-- Files live in an S3 bucket (SeaweedFS) behind `services/api-py/storage.py`; there is no reverse proxy in the repo (Caddy for the VPS is described, not configured), and the dev key and secret are in git.
+- Files live in an S3 bucket (SeaweedFS) behind `services/api/storage.py`; there is no reverse proxy in the repo (Caddy for the VPS is described, not configured), and the dev key and secret are in git.
 - The API plays the catalog role; there is no separate catalog service, no realtime/SSE service (the page polls) and no Grafana/Loki logging.
 - Forensics: any failure marks the case `failed` (no retry); the verdict is only as good as the leak (very short or heavily damaged recordings give `INCONCLUSIVE`).
 - Future work (production version of playback): Caddy `forward_auth` to the API plus a CDN edge in front of the segments, instead of the API streaming every segment itself.
