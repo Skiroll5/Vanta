@@ -16,11 +16,15 @@ async def decide(db, course_id, evidence: dict) -> dict:
     The tag narrows the videos (16 values, so two videos can share one); the codes of the people who
     streamed those videos then say who. No match is an INCONCLUSIVE verdict with a reason, not a failure.
     """
+    if evidence.get("watermark") is False:  # Modal found nothing that stands out from chance
+        return {"verdict": "INCONCLUSIVE", "reason": "No watermark was found in this recording. It was not "
+                "streamed from Vanta, or too little of the picture and sound survived."}
     tag = evidence["tag"]
     videos = [v for v in await db.scalars(select(Video).where(Video.course_id == course_id))
               if video_tag(v.id) == tag]
     if not videos:
-        return {"verdict": "INCONCLUSIVE", "reason": f"no video of this course has tag {tag}"}
+        return {"verdict": "INCONCLUSIVE", "reason": "The recording is watermarked, but from a lecture that is "
+                f"not in this course (video tag {tag})."}
 
     # people with a code in this course who streamed one of those videos, and when they first did
     first = func.min(VideoView.first_seen).label("first_seen")
@@ -35,7 +39,8 @@ async def decide(db, course_id, evidence: dict) -> dict:
             .group_by(User.name, User.email, User.role, model.code_index))
         people += rows.all()
     if not people:
-        return {"verdict": "INCONCLUSIVE", "reason": f"nobody streamed a video with tag {tag}"}
+        return {"verdict": "INCONCLUSIVE", "reason": "Nobody in this course has streamed the lecture this "
+                f"recording comes from ({', '.join(v.title for v in videos)})."}
 
     codes = np.array([code_for(course_id, p.code_index) for p in people])
     names = [f"{p.email} ({p.role})" for p in people]  # the role goes into the name: "a@b.c (teacher)"
@@ -68,9 +73,10 @@ async def handle_case_event(message: dict):
             }
         elif kind == "case.done":
             course_id = await db.scalar(select(Case.course_id).where(Case.id == case_id))
-            changes = {"status": "done", "verdict": await decide(db, course_id, data["evidence"])}
+            changes = {"status": "done", "verdict": await decide(db, course_id, data["evidence"]),
+                       "timings": data.get("timings"), "finished_at": func.now()}
         elif kind == "case.failed":
-            changes = {"status": "failed", "error": data["error"]}
+            changes = {"status": "failed", "error": data["error"], "finished_at": func.now()}
         else:
             return
 

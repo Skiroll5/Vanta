@@ -8,7 +8,7 @@ Modal reads the raw video from, and writes the segments to, the S3 bucket (Seawe
                           | join + package (CPU)
                           +--> S3 hls/<id>/720p/<k>_A.ts, <k>_B.ts, then hls/<id>/manifest.json (last)
 
-`forensic(case_id, leak_key)` reads a leaked recording from S3 and only MEASURES it: the API decides who leaked.
+`Forensic().analyse(case_id, leak_key)` reads a leaked recording from S3 and only MEASURES it: the API decides who leaked.
 """
 import math
 
@@ -140,6 +140,28 @@ def _join(work: str, out: str, n_slices: int, has_audio: bool):
                      16000)
 
 
+def _download(s3, bucket: str, key: str, dst: str):
+    """Generator: download key to dst, yielding (bytes done, bytes total) about twice a second."""
+    import threading
+    from concurrent.futures import ThreadPoolExecutor, wait
+
+    total = s3.head_object(Bucket=bucket, Key=key)["ContentLength"]
+    done, lock = 0, threading.Lock()
+
+    def count(n):  # boto3 calls this from its download threads
+        nonlocal done
+        with lock:
+            done += n
+
+    yield 0, total
+    with ThreadPoolExecutor(1) as pool:
+        job = pool.submit(s3.download_file, bucket, key, dst, Callback=count)
+        while not wait([job], timeout=0.5).done:
+            yield done, total
+        job.result()
+    yield total, total
+
+
 def _s3():
     """(client, bucket) for the bucket described by the `vanta-s3` secret."""
     import os
@@ -182,8 +204,8 @@ def ingest(video_id: str, raw_key: str, tag: int):
     work.mkdir(parents=True, exist_ok=True)
     local.mkdir(parents=True, exist_ok=True)
     try:
-        yield {"stage": "download", "done": 0, "total": 1}
-        s3.download_file(bucket, raw_key, str(work / "master"))
+        for done, total in _download(s3, bucket, raw_key, str(work / "master")):
+            yield {"stage": "download", "done": done, "total": total}
         volume.commit()  # the GPU containers read the master from the Volume
         yield {"stage": "probe", "done": 0, "total": 1}
         n_seg, has_audio = pipeline.prepare(work / "master", local, write_wav=False)
@@ -216,48 +238,65 @@ def ingest(video_id: str, raw_key: str, tag: int):
         volume.commit()
 
 
-@app.function(image=image, gpu="T4", secrets=[s3_secret], timeout=1800)
-def forensic(case_id: str, leak_key: str):
-    """Generator: yields progress dicts, then {"stage": "done", "evidence": {...}}.
-
-    A pure detector: it never sees who is in the course or anyone's secret code. It returns what the
+@app.cls(image=image, gpu="T4", cpu=4, memory=8192, secrets=[s3_secret], scaledown_window=60, timeout=1800)
+class Forensic:
+    """A pure detector: it never sees who is in the course or anyone's secret code. It returns what the
     watermark says (voted video tag, evidence per code position, clock fit); the API, which holds the
     seed, enrollments and viewing records, decides who leaked. One T4 container reads the whole leak:
     VideoSeal on CPU would take many minutes for a 2-minute recording, on the GPU it is seconds.
+
+    The models load once per container, so cases opened close together reuse a warm GPU. cpu=4: ffmpeg
+    decodes the leak (often 1080p) while the model reads it.
     """
-    import collections
-    import tempfile
-    from pathlib import Path
 
-    from core import attribute, clock, detect, embed
-    from core.config import LOCK_FRACTION, SEGMENT_SEC
-    s3, bucket = _s3()
-    with tempfile.TemporaryDirectory() as tmp:
-        leak = Path(tmp) / "leak"
-        yield {"stage": "download", "done": 0, "total": 4}
-        s3.download_file(bucket, leak_key, str(leak))
-        models = embed.load_models("cuda")
-        yield {"stage": "video", "done": 1, "total": 4}
-        video = detect.video_windows(models, leak, log=lambda *_: None)
-        yield {"stage": "audio", "done": 2, "total": 4}
-        audio = detect.audio_windows(models, leak)
-        yield {"stage": "score", "done": 3, "total": 4}
+    @modal.enter()
+    def load(self):
+        from core import embed
+        self.models = embed.load_models("cuda")
 
-        # vote the video tag among windows whose checksum passed, then keep only that video's windows
-        valid = [w for w in video + audio if w.crc_ok]
-        if not valid:
-            raise ValueError("no watermark found in this recording")
-        tag = collections.Counter(w.header.tag for w in valid).most_common(1)[0][0]
-        video, audio = ([w for w in ws if w.crc_ok and w.header.tag == tag] for ws in (video, audio))
-        # the leak may be sped up or trimmed: find which segment each moment of the leak is from
-        fit = clock.fit([w.time for w in video], [w.header.position for w in video], seg=SEGMENT_SEC,
-                        min_fraction=LOCK_FRACTION)
-        llr_video, seen_video = attribute.evidence(video, fit)
-        llr_audio, seen_audio = attribute.evidence(audio, fit)
-        yield {"stage": "done", "evidence": {
-            "tag": int(tag),
-            "llr": (llr_video + llr_audio).tolist(),
-            "observed": [int(p) for p in (seen_video | seen_audio).nonzero()[0]],
-            "clock": {"locked": bool(fit.locked), "rate": round(fit.rate, 3), "offset": round(fit.offset, 2),
-                      "matches": int(fit.matches), "windows": int(fit.n)},
-        }}
+    @modal.method()
+    def analyse(self, case_id: str, leak_key: str):
+        """Generator: yields progress dicts, then {"stage": "done", "evidence": {...}}."""
+        import tempfile
+        from concurrent.futures import ThreadPoolExecutor
+        from pathlib import Path
+
+        from core import attribute, clock, detect, hls
+        from core.config import DETECT_FPS, DETECT_GROUP, LOCK_FRACTION, SEGMENT_SEC
+        s3, bucket = _s3()
+        with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(1) as pool:
+            leak = Path(tmp) / "leak"
+            for done, total in _download(s3, bucket, leak_key, str(leak)):
+                yield {"stage": "download", "done": done, "total": total}
+            sound = pool.submit(detect.audio_samples, leak)  # ffmpeg pulls the sound out while the GPU reads frames
+            try:  # expected windows, for the progress bar; some recordings do not store their duration
+                expected = int(hls.probe(leak, "format=duration") * DETECT_FPS) // DETECT_GROUP
+            except ValueError:
+                expected = 0
+            video = []
+            yield {"stage": "video", "done": 0, "total": expected}
+            for batch in detect.iter_video_windows(self.models, leak):
+                video += batch
+                yield {"stage": "video", "done": len(video), "total": max(expected, len(video))}
+            yield {"stage": "audio", "done": 0, "total": 1}
+            audio = detect.audio_windows(self.models, sound.result())
+            yield {"stage": "score", "done": 0, "total": 1}
+
+            # vote the video tag among windows whose checksum passed, then keep only that video's windows
+            tag = attribute.vote_tag(video + audio)
+            if tag is None:  # no tag stands out from chance: the recording carries no watermark
+                yield {"stage": "done", "evidence": {"watermark": False}}
+                return
+            video, audio = ([w for w in ws if w.crc_ok and w.header.tag == tag] for ws in (video, audio))
+            # the leak may be sped up or trimmed: find which segment each moment of the leak is from
+            fit = clock.fit([w.time for w in video], [w.header.position for w in video], seg=SEGMENT_SEC,
+                            min_fraction=LOCK_FRACTION)
+            llr_video, seen_video = attribute.evidence(video, fit)
+            llr_audio, seen_audio = attribute.evidence(audio, fit)
+            yield {"stage": "done", "evidence": {
+                "tag": int(tag),
+                "llr": (llr_video + llr_audio).tolist(),
+                "observed": [int(p) for p in (seen_video | seen_audio).nonzero()[0]],
+                "clock": {"locked": bool(fit.locked), "rate": round(fit.rate, 3), "offset": round(fit.offset, 2),
+                          "matches": int(fit.matches), "windows": int(fit.n)},
+            }}

@@ -110,27 +110,6 @@ def embed_audio_segment(models: Models, wav: np.ndarray, k: int, tag: int, gain:
     return a, b
 
 
-def _prefetch(items, depth: int = 2):
-    """Iterate `items` in a background thread, `depth` ahead: ffmpeg decodes the next segment while the model works."""
-    import queue
-    import threading
-    q, end = queue.Queue(depth), object()
-
-    def pump():
-        try:
-            for item in items:
-                q.put(item)
-            q.put(end)
-        except Exception as error:  # handed over and raised in the consuming thread
-            q.put(error)
-
-    threading.Thread(target=pump, daemon=True).start()
-    while (item := q.get()) is not end:
-        if isinstance(item, Exception):
-            raise item
-        yield item
-
-
 def iter_embed_video(models: Models, src, out_a, out_b, tag: int, start: float = 0, seconds: float | None = None,
                      size=(1280, 720), fps: int = 30, first_segment: int = 0, gain: float = VIDEO_GAIN):
     """Embed every whole segment of `src`, encode the A and B versions (video only). Yields the count so far.
@@ -147,7 +126,7 @@ def iter_embed_video(models: Models, src, out_a, out_b, tag: int, start: float =
     try:
         with ThreadPoolExecutor(2) as pool:
             frames_in = hls.read_frames(src, w, h, fps=fps, start=start, length=seconds, batch=seg_frames)
-            for frames in _prefetch(frames_in):
+            for frames in hls.prefetch(frames_in):
                 if len(frames) < seg_frames:
                     break                             # drop the incomplete last segment
                 variants = embed_video_segment(models, frames, first_segment + done, tag, gain)

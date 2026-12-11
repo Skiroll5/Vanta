@@ -22,13 +22,17 @@ async def handle(message: dict):
         data = {"case_id": case_id, "stage": stage, "done": done, "total": total}
         asyncio.run_coroutine_threadsafe(bus.publish("events", "case.progress", data), loop).result()
 
+    # shown as "starting" while Modal starts a container (awaited here: progress() is for the worker thread)
+    await bus.publish("events", "case.progress", {"case_id": case_id, "stage": "start", "done": 0, "total": 1})
     try:
-        evidence = await asyncio.to_thread(modal_runner.run_forensic, job, progress)  # off the event loop
+        result = await asyncio.to_thread(modal_runner.run_forensic, job, progress)  # off the event loop
     except Exception as error:  # any failure: tell the API, so the case never stays on "processing"
         log.exception("forensic failed for %s", case_id)
         await bus.publish("events", "case.failed", {"case_id": case_id, "error": str(error)[:300]})
         return  # returning acks the message: no retry
-    await bus.publish("events", "case.done", {"case_id": case_id, "evidence": evidence})
+    log.info("case %s analysed, timings %s", case_id, result["timings"])
+    done = {"case_id": case_id, "evidence": result["evidence"], "timings": result["timings"]}
+    await bus.publish("events", "case.done", done)
 
 
 if __name__ == "__main__":

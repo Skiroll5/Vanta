@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Progress } from '@/components/ui/progress'
 import { formatDuration } from '@/lib/format'
+import { type Stage, useJobProgress } from '@/lib/progress'
 import type { Lecture } from '@/lib/types'
 
 type Props = {
@@ -107,22 +108,14 @@ function ReadyMeta({ lecture, canManage }: { lecture: Lecture; canManage: boolea
   )
 }
 
-// The worker's stages in order, with the share of the bar each one fills (roughly its share of the time).
-const STAGES: Record<string, { label: string; from: number; to: number; count?: string }> = {
-  download: { label: 'Fetching the upload', from: 0, to: 6 },
-  probe: { label: 'Reading the video', from: 6, to: 10 },
+// The upload's stages in order, with the share of the bar each one fills (roughly its share of the time).
+const STAGES: Record<string, Stage> = {
+  start: { label: 'Starting', from: 0, to: 4 },
+  download: { label: 'Fetching the upload', from: 4, to: 8, bytes: true },
+  probe: { label: 'Reading the video', from: 8, to: 10 },
   embed: { label: 'Watermarking', from: 10, to: 80, count: 'segments' },
   package: { label: 'Packaging', from: 80, to: 88 },
   upload: { label: 'Publishing', from: 88, to: 100, count: 'files' },
-}
-
-// "embed 12/60" -> 10 + 65 * 12/60 percent of the whole job, and "Watermarking · 12/60 segments".
-function overall(stage: string | null, done: number | null, total: number | null) {
-  const s = stage ? STAGES[stage] : undefined
-  if (!s) return { percent: 0, text: stage ?? 'Waiting to start' }
-  const part = done != null && total ? Math.min(done / total, 1) : 0
-  const text = s.count && total ? `${s.label} · ${done ?? 0}/${total} ${s.count}` : s.label
-  return { percent: s.from + (s.to - s.from) * part, text }
 }
 
 // "embed 45.2 s, upload 7.8 s, ..." for the hover text of "Processed in".
@@ -145,7 +138,14 @@ function useNow() {
 
 // Status badge, the progress of the whole job while it is watermarked, or the error.
 function Processing({ lecture }: { lecture: Lecture }) {
-  const now = useNow() // before the early return: hooks must run on every render
+  // hooks first: they must run on every render, also when the lecture has failed
+  const now = useNow()
+  const { percent, text } = useJobProgress(
+    STAGES,
+    lecture.progressStage,
+    lecture.progressDone,
+    lecture.progressTotal,
+  )
   if (lecture.status === 'failed') {
     return (
       <p className="text-sm text-destructive">
@@ -155,7 +155,6 @@ function Processing({ lecture }: { lecture: Lecture }) {
     )
   }
 
-  const { percent, text } = overall(lecture.progressStage, lecture.progressDone, lecture.progressTotal)
   const elapsed = (now - new Date(lecture.createdAt).getTime()) / 1000
 
   return (

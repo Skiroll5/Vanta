@@ -68,6 +68,8 @@ export type Case = {
   verdict: Verdict | null
   error: string | null
   createdAt: string
+  processingSeconds: number | null // upload stored -> done (or failed)
+  timings: Record<string, number> | null // seconds per analysis stage
   filename?: string | null
   courseId?: string
   courseTitle?: string // on GET /cases

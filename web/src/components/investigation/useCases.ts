@@ -13,7 +13,7 @@ export function useCases(path: string) {
 
   useEffect(() => {
     if (!running) return
-    const timer = setInterval(reload, 3000)
+    const timer = setInterval(reload, 1500)
     return () => clearInterval(timer)
   }, [running, reload])
 

@@ -19,11 +19,13 @@ MAX_SIZE = 1024**3  # 1 GB
 
 # What the API shows of a case (not the storage key).
 PUBLIC = ("id", "filename", "status", "progress_stage", "progress_done", "progress_total", "verdict", "error",
-          "created_at")
+          "created_at", "timings")
 
 
 def public(case, opener: str) -> dict:
-    return camel({name: getattr(case, name) for name in PUBLIC} | {"opened_by": opener})
+    """The case as JSON. processing_seconds: from the upload being stored to done (or failed)."""
+    took = round((case.finished_at - case.created_at).total_seconds()) if case.finished_at else None
+    return camel({name: getattr(case, name) for name in PUBLIC} | {"opened_by": opener, "processing_seconds": took})
 
 
 @router.post("/{id}/cases", status_code=201)

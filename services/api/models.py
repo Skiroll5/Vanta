@@ -116,6 +116,8 @@ class Case(Base):
     verdict: Mapped[dict | None] = mapped_column(JSONB)
     error: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = created_column()
+    finished_at: Mapped[datetime | None] = mapped_column()  # done or failed
+    timings: Mapped[dict | None] = mapped_column(JSONB)  # seconds per analysis stage
 
 
 def camel(row) -> dict:

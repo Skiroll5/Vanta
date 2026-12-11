@@ -1,9 +1,28 @@
 """Measure the evidence read from the leak: `llr[p]` = summed soft evidence that position p was variant B
 (positive) or A (negative). Modal only measures; the API holds the codes and decides who leaked
-(services/api-py/verdict.py)."""
+(services/api/verdict.py)."""
+from collections import Counter
+
 import numpy as np
 
 LLR_CLIP = 10.0   # one window can never count for more than this (limits the damage of a bad window)
+
+
+def vote_tag(windows) -> int | None:
+    """The video tag the windows agree on, or None when no tag stands out from chance: no watermark.
+
+    The checksum has only 3 bits, so a recording without a watermark still passes it in about 1 window
+    out of 8, each time with a random tag (a 2-minute recording gives about 60 such windows). A tag counts
+    only if clearly more windows carry it than chance could give one of the 16 tags (5 sigma, as for the
+    clock lock in core/clock.py), and at least 3.
+    """
+    tags = [w.header.tag for w in windows if w.crc_ok]
+    if not tags:
+        return None
+    tag, votes = Counter(tags).most_common(1)[0]
+    n, p = len(tags), 1 / 16
+    chance = n * p + 5 * np.sqrt(n * p * (1 - p))
+    return int(tag) if votes >= max(3, chance) else None
 
 
 def evidence(windows, clock) -> tuple[np.ndarray, np.ndarray]:

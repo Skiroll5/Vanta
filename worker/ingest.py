@@ -23,6 +23,8 @@ async def handle(message: dict):
         data = {"video_id": video_id, "stage": stage, "done": done, "total": total}
         asyncio.run_coroutine_threadsafe(bus.publish("events", "video.progress", data), loop).result()
 
+    # shown as "starting" while Modal starts a container (awaited here: progress() is for the worker thread)
+    await bus.publish("events", "video.progress", {"video_id": video_id, "stage": "start", "done": 0, "total": 1})
     try:
         result = await asyncio.to_thread(modal_runner.run, job, progress)  # off the event loop
     except Exception as error:  # any failure: tell the API, so the page never stays on "processing"

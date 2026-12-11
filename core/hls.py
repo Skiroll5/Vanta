@@ -46,6 +46,27 @@ def read_frames(path, w: int, h: int, fps: float | None = None, start: float = 0
     proc.wait()
 
 
+def prefetch(items, depth: int = 2):
+    """Iterate `items` in a background thread, `depth` ahead: ffmpeg decodes the next frames while the model works."""
+    import queue
+    import threading
+    q, end = queue.Queue(depth), object()
+
+    def pump():
+        try:
+            for item in items:
+                q.put(item)
+            q.put(end)
+        except Exception as error:  # handed over and raised in the consuming thread
+            q.put(error)
+
+    threading.Thread(target=pump, daemon=True).start()
+    while (item := q.get()) is not end:
+        if isinstance(item, Exception):
+            raise item
+        yield item
+
+
 def extract_audio(src, dst, start: float = 0, length: float | None = None, sr: int = 16000) -> None:
     """Mono wav at the sample rate the audio watermark works at."""
     cut = ["-ss", str(start)] + (["-t", str(length)] if length else [])

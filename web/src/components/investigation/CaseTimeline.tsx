@@ -1,5 +1,6 @@
 import { Check, Circle, Loader2, X } from 'lucide-react'
 import { Progress } from '@/components/ui/progress'
+import { type Stage, useJobProgress } from '@/lib/progress'
 import type { Case } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
@@ -42,12 +43,21 @@ function Step({ label, state }: { label: string; state: StepState }) {
   )
 }
 
+// The analysis stages in order, with the share of the bar each one fills (roughly its share of the time).
+const STAGES: Record<string, Stage> = {
+  start: { label: 'Starting the GPU', from: 0, to: 12 },
+  download: { label: 'Fetching the recording', from: 12, to: 18, bytes: true },
+  video: { label: 'Reading the picture', from: 18, to: 88, count: 'windows' },
+  audio: { label: 'Reading the sound', from: 88, to: 96 },
+  score: { label: 'Weighing the evidence', from: 96, to: 100 },
+}
+
 // Uploaded -> Analysing (with the worker's stage and a progress bar) -> Result.
 export default function CaseTimeline({ c }: { c: Case }) {
   const analysing: StepState =
     c.status === 'failed' ? 'failed' : c.status === 'done' ? 'done' : 'active'
-  const hasProgress = c.status === 'processing' && !!c.progressTotal
-  const percent = hasProgress ? ((c.progressDone ?? 0) / c.progressTotal!) * 100 : 0
+  const hasProgress = c.status === 'processing'
+  const { percent, text } = useJobProgress(STAGES, c.progressStage, c.progressDone, c.progressTotal)
 
   return (
     <div className="flex flex-col gap-3">
@@ -66,7 +76,7 @@ export default function CaseTimeline({ c }: { c: Case }) {
         <div className="flex flex-col gap-1.5">
           <Progress value={percent} />
           <p className="text-xs text-muted-foreground tabular-nums">
-            {c.progressStage} · {c.progressDone}/{c.progressTotal}
+            {text} · {Math.round(percent)}%
           </p>
         </div>
       )}
