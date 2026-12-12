@@ -151,6 +151,7 @@ def ingest(video_id: str, raw_key: str, tag: int):
     """Generator: yields progress dicts, then {"stage": "done", "segments": [...], "report": {...}}."""
     import json
     import shutil
+    import uuid
     from concurrent.futures import ThreadPoolExecutor, as_completed
     from pathlib import Path
 
@@ -170,8 +171,11 @@ def ingest(video_id: str, raw_key: str, tag: int):
     for _ in range(GPUS):  # the GPU containers start (and load the models) while this one downloads
         Embedder().warm.spawn()
     volume.reload()
-    work = Path(f"{JOBS}/{video_id}")  # on the Volume: what the GPUs read and write
-    local = Path(f"/tmp/{video_id}")   # this container only: joined files and segments
+    # Each run gets its own folders, so a redelivered job that runs while the first is still going (a worker
+    # restarted mid-job) never deletes or overwrites the other's files. Both then upload the same keys.
+    run = f"{video_id}-{uuid.uuid4().hex[:8]}"
+    work = Path(f"{JOBS}/{run}")  # on the Volume: what the GPUs read and write
+    local = Path(f"/tmp/{run}")   # this container only: joined files and segments
     work.mkdir(parents=True, exist_ok=True)
     local.mkdir(parents=True, exist_ok=True)
     try:
@@ -182,7 +186,7 @@ def ingest(video_id: str, raw_key: str, tag: int):
         n_seg, has_audio = pipeline.prepare(work / "master")
         slices = plan_slices(n_seg)
         yield {"stage": "embed", "done": 0, "total": n_seg}
-        calls = [Embedder().embed_slice.remote_gen(video_id, i, first, count, tag, VIDEO_GAIN, has_audio)
+        calls = [Embedder().embed_slice.remote_gen(run, i, first, count, tag, VIDEO_GAIN, has_audio)
                  for i, (first, count) in enumerate(slices)]
         for done, _ in enumerate(hls.prefetch(*calls), 1):  # one item per segment, from all GPUs at once
             yield {"stage": "embed", "done": done, "total": n_seg}
