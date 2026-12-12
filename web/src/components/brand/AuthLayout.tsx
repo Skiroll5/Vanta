@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react'
 import { EyeOff, Fingerprint, Video } from 'lucide-react'
 import Logo from '@/components/brand/Logo'
-import SecuredSeal from '@/components/brand/SecuredSeal'
 
 const points = [
   {
@@ -68,7 +67,6 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
 
       <main className="flex flex-col items-center justify-center gap-6 p-6 sm:p-12">
         <div className="w-full max-w-sm">{children}</div>
-        <SecuredSeal />
       </main>
     </div>
   )
