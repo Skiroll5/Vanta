@@ -126,13 +126,15 @@ Modal deve raggiungere il bucket da Internet, quindi API e Modal puntano allo st
 | `npm run dev` (in `web`) | Frontend con hot reload (dopo `docker compose stop web`) |
 | `.\scripts\record-leak.ps1` | Simula una registrazione trapelata da analizzare |
 
-## Limitazioni note e roadmap
+## Limitazioni
 
-Il progetto è un proof of concept. Principali evoluzioni previste:
+Limiti intrinseci del sistema, che derivano dalle scelte sullo schema del watermark e sulla distribuzione:
 
-- **Distribuzione media**: CDN edge con `forward_auth` invece dello streaming dei segmenti dall'API.
-- **Resilienza**: retry applicativo, outbox pattern e pulizia del bucket (oggi un errore marca il job come `failed`).
-- **Sicurezza**: cookie `Secure` e token CSRF; gestione centralizzata dei segreti.
-- **Osservabilità**: metriche Prometheus, tracing distribuito e alerting (oggi solo log).
-- **Test**: test end-to-end e del frontend; la pipeline GPU è verificata manualmente.
-- **Capienza**: fino a 127 persone per corso; codici più lunghi per corsi più grandi.
+- **Capienza**: al massimo 127 persone per corso, tra studenti e staff che hanno riprodotto le lezioni (codici a 16 bit con distanza minima 6). Corsi più grandi richiedono codici più lunghi.
+- **Durata minima della registrazione**: il codice si ripete ogni 32 s (16 segmenti da 2 s). Una registrazione più breve mostra solo una parte dei bit, e spesso l'esito è `INCONCLUSIVE`.
+- **Ripresa con fotocamera**: il watermark invisibile sopravvive a download e registrazioni dello schermo, ma non a uno smartphone che riprende lo schermo. Per questo caso c'è solo il codice visibile nel player.
+- **Codice visibile rimovibile**: è disegnato dal browser, quindi chi controlla il browser può disattivarlo; la manomissione viene però rilevata e registrata.
+- **Collusione**: lo schema non è progettato contro più account che combinano i propri segmenti. Il codice risultante è un misto, e l'attribuzione non è garantita.
+- **Tag del video**: solo 16 valori, quindi video diversi possono condividere lo stesso tag. Il tag restringe la ricerca, sono i codici a decidere.
+- **Revoca dell'accesso**: uno studente rimosso può ancora scaricare segmenti per un massimo di 60 s (cache dei permessi).
+- **Formato**: una sola qualità (720p, senza bitrate adattivo) e video caricati fino a 1 GB. Ogni segmento è salvato in due varianti, quindi lo spazio occupato è doppio.
