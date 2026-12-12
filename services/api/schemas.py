@@ -129,6 +129,11 @@ class JoinBody(Body):
     code: Annotated[str, required("Invitation code", 32, "Invitation code is too long")] = None
 
 
+class TamperBody(Body):
+    """What the player saw (routes/sessions.py), e.g. "code covered"."""
+    reason: Annotated[str, required("Reason", 200)] = None
+
+
 class VideoForm(Body):
     title: Title = None
     description: Description = ""

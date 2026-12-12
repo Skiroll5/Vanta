@@ -81,3 +81,13 @@ export type ManagedUser = {
   role: Role
   createdAt: string
 }
+
+// GET /viewing-sessions/:code: whose on-screen code it is (staff of the course only)
+export type ViewingSession = {
+  code: string
+  startedAt: string
+  tampering: number // times the player reported its code hidden or covered
+  viewer: { id: string; name: string; email: string; role: Role }
+  video: { id: string; title: string }
+  course: { id: string; title: string }
+}

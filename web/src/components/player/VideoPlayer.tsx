@@ -1,21 +1,32 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { AlertTriangle, Loader2, Play } from 'lucide-react'
-import SecuredSeal from '@/components/brand/SecuredSeal'
+import { AlertTriangle, Loader2, Play, ShieldAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import ControlBar, { type PlayerActions } from './ControlBar'
 import WatermarkHud from './WatermarkHud'
+import { useCodeCanvas } from './useCodeCanvas'
 import { useHls } from './useHls'
+import { useTamperGuard } from './useTamperGuard'
 import { useVideoState } from './useVideoState'
+import { useViewerCode } from './useViewerCode'
 
 const HIDE_AFTER_MS = 2500
 const SKIP_SECONDS = 5
 
-// Plays one lecture with our own controls over the bare <video>.
+// Plays one lecture with our own controls. The <video> is invisible: a canvas shows its picture with this
+// viewer's on-screen code drawn into it (useCodeCanvas), and a guard stops playback if the code is hidden
+// (useTamperGuard). Elements marked data-player-ui are ours, so the guard lets them cover the code.
 export default function VideoPlayer({ videoId }: { videoId: string }) {
   const wrapper = useRef<HTMLDivElement>(null)
   const video = useRef<HTMLVideoElement>(null)
-  const { segment, failed, retry } = useHls(video, `/api/videos/${videoId}/720p.m3u8`)
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const hls = useHls(video, `/api/videos/${videoId}/720p.m3u8`)
+  const { segment, retry } = hls
   const state = useVideoState(video)
+  const viewer = useViewerCode(videoId)
+  const codeBox = useCodeCanvas(video, canvas, viewer.code)
+  const tampered = useTamperGuard(wrapper, canvas, video, codeBox, !!viewer.code, viewer.reportTampering)
+  const failed = hls.failed || viewer.failed
+  const ready = !!viewer.code && !tampered // no playback without the code on screen
 
   const [fullscreen, setFullscreen] = useState(false)
   const [idle, setIdle] = useState(false) // pointer has been still for a while
@@ -47,8 +58,9 @@ export default function VideoPlayer({ videoId }: { videoId: string }) {
     togglePlay() {
       const el = video.current
       if (!el) return
-      if (el.paused) el.play().catch(() => {}) // rejected if the load was interrupted
-      else el.pause()
+      if (el.paused) {
+        if (ready) el.play().catch(() => {}) // rejected if the load was interrupted
+      } else el.pause()
     },
     seek(seconds) {
       if (video.current) video.current.currentTime = seconds
@@ -113,20 +125,30 @@ export default function VideoPlayer({ videoId }: { videoId: string }) {
       <video
         ref={video}
         playsInline
+        disablePictureInPicture
+        disableRemotePlayback
+        onPlay={(e) => {
+          if (!ready) e.currentTarget.pause() // e.g. started from the keyboard's media keys
+        }}
+        className="pointer-events-none absolute inset-0 size-full opacity-0"
+      />
+      <canvas
+        ref={canvas}
         onClick={() => {
           actions.togglePlay()
           focusPlayer()
         }}
         onDoubleClick={actions.toggleFullscreen}
-        className="size-full object-contain"
+        className="absolute inset-0 size-full"
       />
 
-      <SecuredSeal className="pointer-events-none absolute top-3 right-3 border-white/20 bg-black/40 text-white opacity-60" />
       <WatermarkHud videoId={videoId} segment={segment} />
 
-      {!state.started && !failed && (
+      {!state.started && !failed && !tampered && (
         <button
           type="button"
+          data-player-ui
+          disabled={!viewer.code}
           aria-label="Play"
           onClick={() => {
             actions.togglePlay()
@@ -142,18 +164,33 @@ export default function VideoPlayer({ videoId }: { videoId: string }) {
         <Loader2 className="pointer-events-none absolute inset-0 m-auto size-10 animate-spin text-white/90" aria-label="Buffering" />
       )}
 
-      {failed && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/85 p-4 text-center text-white">
+      {tampered && (
+        <div
+          data-player-ui
+          className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/90 p-4 text-center text-white"
+        >
+          <ShieldAlert className="size-8 text-amber-400" />
+          <p className="max-w-sm text-sm">
+            Playback stopped: the player was changed and its viewer code was no longer visible. This has been
+            recorded. Reload the page to watch again.
+          </p>
+        </div>
+      )}
+
+      {failed && !tampered && (
+        <div data-player-ui className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/85 p-4 text-center text-white">
           <AlertTriangle className="size-8 text-amber-400" />
           <p className="text-sm">This lecture cannot be played right now.</p>
-          <Button variant="secondary" size="sm" onClick={retry}>
+          {/* without a viewer code there is nothing to retry here: a reload asks for a new one */}
+          <Button variant="secondary" size="sm" onClick={viewer.failed ? () => window.location.reload() : retry}>
             Try again
           </Button>
         </div>
       )}
 
-      {!failed && (
+      {!failed && !tampered && (
         <div
+          data-player-ui
           className={`absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent pt-10 transition-opacity duration-200 ${
             showControls ? 'opacity-100' : 'pointer-events-none opacity-0'
           }`}

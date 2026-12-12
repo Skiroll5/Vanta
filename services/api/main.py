@@ -11,7 +11,7 @@ import auth
 import logs
 from bus import consume
 from case_events import handle_case_event
-from routes import cases, courses, playback, users, videos
+from routes import cases, courses, playback, sessions, users, videos
 from video_events import handle_video_event
 
 logs.setup()  # JSON lines on stdout, uvicorn's own lines included (logs.py)
@@ -79,3 +79,4 @@ app.include_router(videos.lecture_router, tags=["videos"])
 app.include_router(cases.router, prefix="/courses", tags=["cases"])
 app.include_router(cases.all_router, tags=["cases"])
 app.include_router(playback.router, tags=["playback"])
+app.include_router(sessions.router, tags=["viewing sessions"])

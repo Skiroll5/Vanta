@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Loader2, SearchX, ShieldCheck, Telescope } from 'lucide-react'
 import CaseBrowser from '@/components/investigation/CaseBrowser'
+import CodeLookup from '@/components/investigation/CodeLookup'
 import NewInvestigationDialog from '@/components/investigation/NewInvestigationDialog'
 import { isRunning, useCases } from '@/components/investigation/useCases'
 import EmptyState from '@/components/common/EmptyState'
@@ -48,6 +49,8 @@ export default function Investigations() {
           icon={Loader2}
         />
       </div>
+
+      <CodeLookup />
 
       {error && <p className="text-sm text-destructive">{error}</p>}
       {!cases && !error && (

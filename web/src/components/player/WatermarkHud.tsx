@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils'
 // segment playing now lit up. Segment k is sent as variant code[k mod 16], so the row repeats every
 // 16 segments (32 s). Renders only when the server runs with DEMO_HUD=true (my-code answers 404 otherwise).
 //
-// A pill the same height and glass style as the Secured by Vanta seal opposite it. The video under it is
+// A pill in the same glass style as the Secured by Vanta seal the canvas draws (useCodeCanvas). The video under it is
 // always dark, so it uses the dark theme's colours (the `dark` class) in either theme. On a narrow player
 // (container query, `@container` on the player) the row would crowd the seal, so only the letter of the
 // segment playing now is shown; on a wide one (desktop) the cells are a little bigger.

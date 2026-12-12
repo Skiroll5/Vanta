@@ -23,7 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession  # noqa: E402
 import db  # noqa: E402
 from auth import sign_in  # noqa: E402
 from main import app  # noqa: E402
-from models import Course, Enrollment, User, Video  # noqa: E402
+from models import Course, Enrollment, User, Video, ViewingSession  # noqa: E402
 from routes import courses, playback, videos  # noqa: E402
 
 # Who calls the API in the tests. "outsider" is a student who is not in the course.
@@ -58,6 +58,9 @@ async def data():
         ids["processing"] = await session.scalar(insert(Video).values(
             course_id=ids["course"], title="Processing lecture", raw_key="raw/processing.mp4",
             status="processing").returning(Video.id))
+        # the student's on-screen code for the ready lecture (routes/sessions.py)
+        await session.execute(insert(ViewingSession).values(
+            code="TESTVW2", user_id=ids["student"], video_id=ids["ready"]))
         await session.commit()
     yield ids
     await db.engine.dispose()

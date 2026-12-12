@@ -100,6 +100,16 @@ class VideoView(Base):
     first_seen: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
+class ViewingSession(Base):
+    """One opening of the player: the random code it shows on screen, so a filmed copy names its viewer."""
+    __tablename__ = "viewing_sessions"
+    code: Mapped[str] = mapped_column(Text, primary_key=True)  # 7 characters, shown as K7Q-4MXP
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="cascade"))
+    video_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("videos.id", ondelete="cascade"))
+    started_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    tampering: Mapped[int] = mapped_column(Integer, server_default="0")  # times the player reported tampering
+
+
 class Case(Base):
     __tablename__ = "cases"
     id: Mapped[uuid.UUID] = id_column()

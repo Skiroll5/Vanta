@@ -58,6 +58,11 @@ TABLE = [
     ("GET", "/courses/{course}/cases", None, (200, 200, 404, 403, 403, 401)),
     ("POST", "/courses/{course}/cases", None, (400, 400, 404, 403, 403, 401)),
     ("GET", "/cases", None, (200, 200, 200, 403, 403, 401)),
+    # On-screen codes: whoever may watch gets one; only the session's viewer reports tampering on it; the
+    # course's staff look a code up (lowercase and dashes are fine, as typed from a recording)
+    ("POST", "/videos/{ready}/sessions", None, (201, 201, 404, 201, 404, 401)),
+    ("POST", "/viewing-sessions/TESTVW2/tampering", {"reason": "covered"}, (404, 404, 404, 204, 404, 401)),
+    ("GET", "/viewing-sessions/tes-tvw2", None, (200, 200, 404, 403, 403, 401)),
 ]
 
 CASES = [
@@ -108,3 +113,13 @@ async def test_an_expired_session_is_rejected(call, data):
               "exp": datetime.now(timezone.utc) - timedelta(minutes=1)}
     expired = jwt.encode(claims, JWT_SECRET, algorithm="HS256")
     assert (await call("admin", "GET", "/users", token=expired)).status_code == 401
+
+
+async def test_a_code_leads_back_to_its_viewer(call, data):
+    """The student's player gets a code; the course's teacher types it in and finds the student."""
+    code = (await call("student", "POST", f"/videos/{data['ready']}/sessions")).json()["code"]
+    assert len(code) == 7
+    typed = f"{code[:3]}-{code[3:].lower()}"
+    found = (await call("teacher", "GET", f"/viewing-sessions/{typed}")).json()["session"]
+    assert found["viewer"]["id"] == str(data["student"]) and found["video"]["id"] == str(data["ready"])
+    assert found["tampering"] == 0

@@ -26,8 +26,8 @@ The schema is managed with Alembic (`alembic/versions/`).
 
 `tests/test_rbac.py` calls every endpoint as an admin, the teacher who owns a course, another teacher, an
 enrolled student, a student who is not in the course, and someone not signed in, and checks each status
-code (164 checks). It also checks that the course list is filtered per person, that students never see
-the invitation code, and that a forged or expired session is refused.
+code (174 checks). It also checks that the course list is filtered per person, that students never see
+the invitation code, that a forged or expired session is refused, and that an on-screen code leads back to its viewer.
 
 `tests/test_watermark.py` checks the watermark logic without a GPU or a database: the 16-bit header survives a
 round trip and its checksum catches any flipped bit; the clock fit recovers a sped-up or trimmed leak and
@@ -47,7 +47,7 @@ tests never touch the real data, RabbitMQ or the bucket.
 
 - `main.py` app, startup (RabbitMQ consumer), error format, routers
 - `auth.py` login, register, logout, profile (`/me`) and the `current_user` / `require_role` dependencies
-- `routes/` courses, videos (upload), playback (playlist and segments), cases (leaks), users
+- `routes/` courses, videos (upload), playback (playlist and segments), sessions (on-screen codes), cases (leaks), users
 - `schemas.py` request bodies and their messages; `models.py` tables; `db.py` session
 - `codebook.py` the per-person watermark codes; `verdict.py` the rule that names (or doesn't name) a leaker
 - `bus.py` RabbitMQ; `storage.py` S3; `video_events.py` and `case_events.py` apply worker events to the database
@@ -74,6 +74,9 @@ Errors are `{"error": "message"}`. The session is the `vanta_session` cookie. Ro
 | `PATCH/DELETE /courses/{id}/videos/{videoId}` | A, T | edit; delete (409 while processing) |
 | `GET /videos/{id}/720p.m3u8`, `GET /media/{id}/720p/{k}.ts` | members | playlist and watermarked segments |
 | `GET /cases`, `GET/POST /courses/{id}/cases` | A, T | all cases the caller manages; one course's; open a case |
+| `POST /videos/{id}/sessions` | members | a new on-screen code for this viewing session |
+| `POST /viewing-sessions/{code}/tampering {reason}` | the session's viewer | the player saw its code hidden or covered |
+| `GET /viewing-sessions/{code}` | A, T | whose code it is (staff of that course only) |
 
 Removing a student only sets `enrollments.removed_at`: they lose access but their watermark code stays in
 the roster `case_events.decide` searches, so a removed student who leaked can still be identified.
