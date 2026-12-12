@@ -1,9 +1,3 @@
-# Everything Vanta Learn needs locally: `docker compose up -d --build` (start.cmd does this).
-#   web       http://localhost:5173   the React app; nginx also forwards /api to the API
-#   api       http://localhost:3001   FastAPI; applies the migrations at start-up
-#   ingest, forensic                  RabbitMQ <-> Modal bridges (one image, two commands)
-#   grafana   http://localhost:3000   logs of every container, through Alloy -> Loki
-# Modal itself runs in Modal's cloud: deploy it with `start.cmd deploy` after a change to modal_app/ or core/.
 services:
   postgres:
     image: postgres:17
