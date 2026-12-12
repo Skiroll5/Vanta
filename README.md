@@ -135,6 +135,4 @@ Limiti intrinseci del sistema, che derivano dalle scelte sullo schema del waterm
 - **Ripresa con fotocamera**: il watermark invisibile sopravvive a download e registrazioni dello schermo, ma non a uno smartphone che riprende lo schermo. Per questo caso c'è solo il codice visibile nel player.
 - **Codice visibile rimovibile**: è disegnato dal browser, quindi chi controlla il browser può disattivarlo; la manomissione viene però rilevata e registrata.
 - **Collusione**: lo schema non è progettato contro più account che combinano i propri segmenti. Il codice risultante è un misto, e l'attribuzione non è garantita.
-- **Tag del video**: solo 16 valori, quindi video diversi possono condividere lo stesso tag. Il tag restringe la ricerca, sono i codici a decidere.
-- **Revoca dell'accesso**: uno studente rimosso può ancora scaricare segmenti per un massimo di 60 s (cache dei permessi).
 - **Formato**: una sola qualità (720p, senza bitrate adattivo) e video caricati fino a 1 GB. Ogni segmento è salvato in due varianti, quindi lo spazio occupato è doppio.
