@@ -45,14 +45,18 @@ def stream(key):
 def delete_prefix(prefix):
     """Deletes every file whose key starts with prefix. Logs errors and never raises: the database
     row is already gone, so a leftover file is only wasted space."""
+    deleted = 0
     try:
         pages = s3.get_paginator("list_objects_v2").paginate(Bucket=S3_BUCKET, Prefix=prefix)
         for page in pages:  # a page holds up to 1000 keys, which is also delete_objects' limit
             keys = [{"Key": obj["Key"]} for obj in page.get("Contents", [])]
             if keys:
                 s3.delete_objects(Bucket=S3_BUCKET, Delete={"Objects": keys})
+                deleted += len(keys)
     except Exception:
-        log.exception("could not delete %s", prefix)
+        log.exception("could not delete files", extra={"prefix": prefix, "deleted": deleted})
+        return
+    log.info("files deleted", extra={"prefix": prefix, "deleted": deleted})
 
 
 _tasks = set()  # a task nobody refers to can be garbage-collected before it finishes

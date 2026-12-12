@@ -42,6 +42,17 @@ async def lifespan(app: FastAPI):
 app = FastAPI(lifespan=lifespan)
 
 
+@app.middleware("http")
+async def log_crashes(request: Request, call_next):
+    """A bug in a route: log it with the request it happened in (uvicorn's own line would not say which),
+    and answer with the same {"error"} shape as every other error."""
+    try:
+        return await call_next(request)
+    except Exception:
+        log.exception("request failed", extra={"method": request.method, "path": request.url.path})
+        return JSONResponse({"error": "Something went wrong on the server"}, status_code=500)
+
+
 # The web app reads errors as {"error": "<message>"}, so every error uses that shape.
 @app.exception_handler(HTTPException)
 async def http_error(request: Request, exc: HTTPException):

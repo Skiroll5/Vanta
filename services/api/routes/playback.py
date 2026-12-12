@@ -14,6 +14,7 @@ from auth import CurrentUser, current_user
 from codebook import code_for, variant
 from config import DEMO_HUD
 from db import DB
+from logs import audit
 from models import Course, Enrollment, StaffCode, Video, VideoView
 from routes.courses import NOT_FOUND, can_manage, take_code_index, to_uuid
 from storage import stream
@@ -53,16 +54,24 @@ async def get_access(db, user, video_id: str) -> tuple[list, list]:
             await db.commit()
             index = await db.scalar(select(StaffCode.code_index).where(
                 StaffCode.course_id == row.id, StaffCode.user_id == user["id"]))
+            audit.info("staff code given",
+                       extra={"user_id": user["id"], "course_id": row.id, "code_index": index})
     else:  # an enrolled student
         index = await db.scalar(select(Enrollment.code_index).where(
             Enrollment.course_id == row.id, Enrollment.student_id == user["id"],
             Enrollment.removed_at.is_(None)))  # a removed student has no access
-        if index is None:
+        if index is None:  # a warning: e.g. a removed student still trying to watch
+            audit.warning("playback refused", extra={"user_id": user["id"], "video_id": vid,
+                                                     "reason": "not enrolled in the course"})
             raise NOT_FOUND
     # Remember who streamed this video: only they can be the source of a leak (see cases.py). The cache
     # means this runs about once a minute per viewer, not per segment; first_seen keeps the first time.
-    await db.execute(pg_insert(VideoView).values(video_id=vid, user_id=user["id"]).on_conflict_do_nothing())
+    first = await db.execute(
+        pg_insert(VideoView).values(video_id=vid, user_id=user["id"]).on_conflict_do_nothing())
     await db.commit()
+    if first.rowcount:  # this person streams this video for the first time: now a possible source of a leak
+        audit.info("first view", extra={"user_id": user["id"], "role": user["role"], "video_id": vid,
+                                        "course_id": row.id, "code_index": index})
     code = code_for(row.id, index)
     allowed[(user["id"], video_id)] = (time.monotonic() + CACHE_SECONDS, row.segments, code)
     return row.segments, code

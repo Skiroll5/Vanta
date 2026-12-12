@@ -2,13 +2,16 @@
 
   payload   the 16-bit header survives a round trip, and the checksum catches any single flipped bit
   clock     a leak that was sped up or trimmed is put back on the master's timeline; noise is not
+  tag vote  a watermarked leak's video tag stands out; random checksum passes do not, and the vote says why
   codebook  127 codes per course, any two differ in at least 6 positions, the same seed gives the same codes
   verdict   the right person is named on clean evidence, and nobody is named when the evidence is too thin
             or the leaker is not on the list
 """
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
-from core import clock, payload
+from core import attribute, clock, payload
 from core.config import LOCK_FRACTION, SEGMENT_SEC
 
 from codebook import CODES_PER_COURSE, MIN_DISTANCE, code_for, course_codes, lexicode, variant
@@ -70,6 +73,29 @@ def test_clock_does_not_lock_on_noise():
 
 def test_clock_needs_a_few_windows():
     assert not clock.fit([0.5, 1.0], [0, 0]).locked
+
+
+# --- tag vote ------------------------------------------------------------------------------------------
+
+
+def windows_with_tags(tags):
+    """Windows whose checksum passed, carrying these video tags (all vote_tag looks at)."""
+    return [SimpleNamespace(crc_ok=True, header=SimpleNamespace(tag=t)) for t in tags]
+
+
+def test_tag_vote_finds_the_watermark():
+    rng = np.random.default_rng(1)
+    vote = attribute.vote_tag(windows_with_tags([7] * 40 + list(rng.integers(0, 16, 20))))
+    assert vote["tag"] == vote["best_tag"] == 7
+    assert vote["votes"] >= vote["needed"] and vote["valid"] == 60
+
+
+def test_tag_vote_ignores_chance_and_says_why():
+    rng = np.random.default_rng(2)  # what a recording without a watermark gives: random tags
+    vote = attribute.vote_tag(windows_with_tags(rng.integers(0, 16, 60)))
+    assert vote["tag"] is None and vote["best_tag"] is not None
+    assert vote["votes"] < vote["needed"] and vote["valid"] == 60
+    assert attribute.vote_tag([])["tag"] is None
 
 
 # --- codebook ------------------------------------------------------------------------------------------

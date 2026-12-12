@@ -162,7 +162,7 @@ def ingest(video_id: str, raw_key: str, tag: int):
     manifest_key = f"hls/{video_id}/manifest.json"
     try:  # redelivered job: the work is already in the bucket
         stored = json.loads(s3.get_object(Bucket=bucket, Key=manifest_key)["Body"].read())
-        yield {"stage": "done", "segments": stored["segments"], "report": stored["report"]}
+        yield {"stage": "done", "segments": stored["segments"], "report": stored["report"], "reused": True}
         return
     except ClientError:
         pass  # no manifest yet: do the work
@@ -254,11 +254,21 @@ class Forensic:
             yield {"stage": "score", "done": 0, "total": 1}
 
             # vote the video tag among windows whose checksum passed, then keep only that video's windows
-            tag = attribute.vote_tag(video + audio)
+            vote = attribute.vote_tag(video + audio)
+            # What was read, kept with every result (also "no watermark"), so the logs and the case say why:
+            # windows read and how many passed the checksum, per medium, and how the tag vote went.
+            detection = {
+                "seconds": round(len(video) * DETECT_GROUP / DETECT_FPS, 1),
+                "video": {"windows": len(video), "valid": sum(w.crc_ok for w in video)},
+                "audio": {"windows": len(audio), "valid": sum(w.crc_ok for w in audio)},
+                "vote": vote,
+            }
+            tag = vote["tag"]
             if tag is None:  # no tag stands out from chance: the recording carries no watermark
-                yield {"stage": "done", "evidence": {"watermark": False}}
+                yield {"stage": "done", "evidence": {"watermark": False, "detection": detection}}
                 return
             video, audio = ([w for w in ws if w.crc_ok and w.header.tag == tag] for ws in (video, audio))
+            detection["video"]["tag"], detection["audio"]["tag"] = len(video), len(audio)  # windows with that tag
             # the leak may be sped up or trimmed: find which segment each moment of the leak is from
             fit = clock.fit([w.time for w in video], [w.header.position for w in video])
             llr_video, seen_video = attribute.evidence(video, fit)
@@ -269,4 +279,5 @@ class Forensic:
                 "observed": [int(p) for p in (seen_video | seen_audio).nonzero()[0]],
                 "clock": {"locked": bool(fit.locked), "rate": round(fit.rate, 3), "offset": round(fit.offset, 2),
                           "matches": int(fit.matches), "windows": int(fit.n)},
+                "detection": detection,
             }}

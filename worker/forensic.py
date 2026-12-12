@@ -13,11 +13,24 @@ import modal_runner
 log = logging.getLogger("forensic")
 
 
+def summary(evidence: dict) -> dict:
+    """Log fields that say what Modal read in the leak, so an inconclusive case can be explained from Grafana.
+
+    watermark: whether a video tag stood out from chance. detection: seconds read; video and audio windows
+    read, how many passed the checksum ("valid") and carried the voted tag; the tag vote (best tag, its
+    votes, the votes needed). With a watermark also the code positions observed and the clock fit.
+    """
+    fields = {"watermark": evidence.get("watermark", True), "detection": evidence.get("detection")}
+    if fields["watermark"]:
+        fields |= {"tag": evidence["tag"], "observed": len(evidence["observed"]), "clock": evidence["clock"]}
+    return fields
+
+
 async def handle(message: dict):
     job = message["data"]
     case_id = job["case_id"]
     loop = asyncio.get_running_loop()
-    log.info("job started", extra={"case_id": case_id})
+    log.info("job started", extra={"case_id": case_id, "leak_key": job["leak_key"]})
     stages = set()
 
     def progress(stage: str, done: int = 0, total: int = 0):
@@ -36,8 +49,9 @@ async def handle(message: dict):
         log.exception("forensic failed", extra={"case_id": case_id})
         await bus.publish("events", "case.failed", {"case_id": case_id, "error": str(error)[:300]})
         return  # returning acks the message: no retry
-    log.info("case analysed", extra={"case_id": case_id, "timings": result["timings"]})
-    done = {"case_id": case_id, "evidence": result["evidence"], "timings": result["timings"]}
+    evidence = result["evidence"]
+    log.info("case analysed", extra={"case_id": case_id, "timings": result["timings"], **summary(evidence)})
+    done = {"case_id": case_id, "evidence": evidence, "timings": result["timings"]}
     await bus.publish("events", "case.done", done)
 
 

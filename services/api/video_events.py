@@ -1,9 +1,12 @@
+import logging
 from uuid import UUID
 
 from sqlalchemy import func, update
 
 from db import Session
 from models import Video
+
+log = logging.getLogger("videos")
 
 
 async def handle_video_event(message: dict):
@@ -29,5 +32,14 @@ async def handle_video_event(message: dict):
 
     async with Session() as db:
         not_ready = (Video.id == UUID(data["video_id"])) & (Video.status != "ready")
-        await db.execute(update(Video).where(not_ready).values(**changes))
+        result = await db.execute(update(Video).where(not_ready).values(**changes))
         await db.commit()
+    if kind == "video.progress":
+        return  # several a second: the worker logs each stage once
+    fields = {"video_id": data["video_id"], "type": kind}
+    if not result.rowcount:  # already ready (a redelivered event) or deleted meanwhile
+        log.info("event ignored: video already ready or deleted", extra=fields)
+    elif kind == "video.ready":
+        log.info("video ready", extra=fields | {"segments": len(data["segments"])})
+    else:
+        log.warning("video failed", extra=fields | {"error": data["error"]})

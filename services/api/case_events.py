@@ -12,6 +12,10 @@ from verdict import verdict
 
 log = logging.getLogger("cases")
 
+# What the "case decided" line carries: the verdict and everything it rests on (decide below, verdict.py)
+LOGGED = ("verdict", "reason", "tag", "videos", "candidates", "posterior", "match", "distinct", "clock",
+          "detection")
+
 
 async def decide(db, course_id, evidence: dict) -> dict:
     """Modal only measured the leak. The API decides: it holds the seed, enrollments and viewing records.
@@ -36,10 +40,11 @@ async def decide(db, course_id, evidence: dict) -> dict:
     # ALL enrollments count, removed or not: removing a student must not hide a leak from them.
     for model, who in ((Enrollment, Enrollment.student_id), (StaffCode, StaffCode.user_id)):
         rows = await db.execute(
-            select(User.name, User.email, User.role, model.code_index, first).join(User, who == User.id)
+            select(User.id, User.name, User.email, User.role, model.code_index, first)
+            .join(User, who == User.id)
             .join(VideoView, VideoView.user_id == User.id)
             .where(model.course_id == course_id, VideoView.video_id.in_(ids))
-            .group_by(User.name, User.email, User.role, model.code_index))
+            .group_by(User.id, User.name, User.email, User.role, model.code_index))
         people += rows.all()
     if not people:
         return {"verdict": "INCONCLUSIVE", "reason": "Nobody in this course has streamed the lecture this "
@@ -50,10 +55,11 @@ async def decide(db, course_id, evidence: dict) -> dict:
     result = verdict(evidence["llr"], evidence["observed"], codes, names)
     best = people[names.index(result["student"])]
     result["first_seen"] = best.first_seen.isoformat()
-    result["person"] = {"name": best.name, "email": best.email, "role": best.role}
+    result["person"] = {"id": str(best.id), "name": best.name, "email": best.email, "role": best.role}
     result["videos"] = [v.title for v in videos]
     result["tag"] = tag
     result["clock"] = evidence["clock"]
+    result["candidates"] = len(people)  # how many people's codes were compared
     return result
 
 
@@ -77,7 +83,9 @@ async def handle_case_event(message: dict):
         elif kind == "case.done":
             course_id = await db.scalar(select(Case.course_id).where(Case.id == case_id))
             decision = await decide(db, course_id, data["evidence"])
-            log.info("case decided", extra={"case_id": str(case_id), "verdict": decision["verdict"]})
+            # what Modal read (windows, checksums, tag vote) is kept with the verdict, so the case itself
+            # says why it came out this way, also after the logs are gone
+            decision["detection"] = data["evidence"].get("detection")
             changes = {"status": "done", "verdict": decision, "timings": data.get("timings"),
                        "finished_at": func.now()}
         elif kind == "case.failed":
@@ -86,5 +94,18 @@ async def handle_case_event(message: dict):
             return
 
         not_done = (Case.id == case_id) & (Case.status != "done")
-        await db.execute(update(Case).where(not_done).values(**changes))
+        result = await db.execute(update(Case).where(not_done).values(**changes))
         await db.commit()
+
+    fields = {"case_id": str(case_id), "type": kind}
+    if kind == "case.progress":
+        return  # several a second: the worker logs each stage once
+    if not result.rowcount:  # already done (a redelivered event) or deleted meanwhile
+        log.info("event ignored: case already done or deleted", extra=fields)
+    elif kind == "case.done":
+        fields |= {"course_id": str(course_id)} | {key: decision[key] for key in LOGGED if key in decision}
+        if "person" in decision:  # the best match, named or not; by id (the e-mail stays in the database)
+            fields["user_id"] = decision["person"]["id"]
+        log.info("case decided", extra=fields)
+    else:
+        log.warning("case failed", extra=fields | {"error": data["error"]})

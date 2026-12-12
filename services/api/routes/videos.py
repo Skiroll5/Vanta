@@ -8,6 +8,7 @@ from sqlalchemy import delete, func, insert, select, update
 from auth import CurrentUser, current_user, require_role
 from bus import publish
 from db import DB
+from logs import audit
 from models import Course, User, Video, VideoView, camel
 from routes.courses import NOT_FOUND, can_manage, find_manageable, is_enrolled, to_uuid
 from routes.playback import allowed
@@ -76,6 +77,9 @@ async def upload_video(
         .returning(Video)
     )
     await db.commit()
+    audit.info("video uploaded", extra={"user_id": user["id"], "course_id": course.id, "video_id": video_id,
+                                        "file": file.filename, "bytes": file.size,
+                                        "tag": video_tag(video_id)})
 
     await publish("commands", "ingest.video", {
         "video_id": str(video_id), "raw_key": raw_key, "tag": video_tag(video_id),
@@ -163,6 +167,8 @@ async def update_video(id: str, video_id: str, body: UpdateVideoBody, user: Curr
         await db.execute(update(Video).where(Video.id == video.id).values(**changes))
         await db.commit()
         await db.refresh(video)
+        audit.info("video updated",
+                   extra={"user_id": user["id"], "video_id": video.id, "fields": sorted(changes)})
     return {"video": public(video)}
 
 
@@ -173,6 +179,8 @@ async def delete_video(id: str, video_id: str, user: CurrentUser, db: DB):
         raise HTTPException(409, "Wait until processing finishes")
     await db.execute(delete(Video).where(Video.id == video.id))  # video_views cascade
     await db.commit()
+    audit.info("video deleted",
+               extra={"user_id": user["id"], "course_id": video.course_id, "video_id": video.id})
     for key in [k for k in allowed if k[1] == str(video.id)]:  # stop streaming right away, not in 60 s
         del allowed[key]
     delete_in_background(video_prefixes(video.id))

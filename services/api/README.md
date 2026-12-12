@@ -31,7 +31,7 @@ the invitation code, and that a forged or expired session is refused.
 
 `tests/test_watermark.py` checks the watermark logic without a GPU or a database: the 16-bit header survives a
 round trip and its checksum catches any flipped bit; the clock fit recovers a sped-up or trimmed leak and
-does not lock on noise; every course has 127 codes, any two at least 6 apart; and the verdict names the
+does not lock on noise; the tag vote finds a watermark's video tag but not random checksum passes; every course has 127 codes, any two at least 6 apart; and the verdict names the
 right person on clean evidence but nobody when too little was observed or the leaker is not on the list.
 It imports `core/` from the repo root (`pythonpath` in `pyproject.toml`).
 
@@ -51,7 +51,7 @@ tests never touch the real data, RabbitMQ or the bucket.
 - `schemas.py` request bodies and their messages; `models.py` tables; `db.py` session
 - `codebook.py` the per-person watermark codes; `verdict.py` the rule that names (or doesn't name) a leaker
 - `bus.py` RabbitMQ; `storage.py` S3; `video_events.py` and `case_events.py` apply worker events to the database
-- `logs.py` one JSON object per log line (uvicorn's lines too), which Alloy ships to Loki
+- `logs.py` one JSON object per log line (uvicorn's lines too), which Alloy ships to Loki; the `audit` logger for who did what
 - `tests/` the permission and watermark tests (see Tests)
 
 ## Endpoints

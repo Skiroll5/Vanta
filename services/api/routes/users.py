@@ -5,6 +5,7 @@ from sqlalchemy.exc import IntegrityError
 
 from auth import CurrentUser, current_user, hash_password, public, require_role
 from db import DB
+from logs import audit
 from models import Case, Course, User, camel
 from routes.courses import to_uuid
 from schemas import CreateUserBody, UpdateUserBody
@@ -24,7 +25,7 @@ async def list_users(db: DB):
 
 
 @router.post("/users", status_code=201)
-async def create_user(body: CreateUserBody, db: DB):
+async def create_user(body: CreateUserBody, me: CurrentUser, db: DB):
     try:
         user = await db.scalar(
             insert(User).values(name=body.name, email=body.email, role=body.role,
@@ -33,6 +34,7 @@ async def create_user(body: CreateUserBody, db: DB):
         await db.commit()
     except IntegrityError:
         raise DUPLICATE from None
+    audit.info("user created", extra={"user_id": me["id"], "target_user_id": user.id, "role": user.role})
     return {"user": camel({**public(user), "created_at": user.created_at})}
 
 
@@ -53,6 +55,9 @@ async def update_user(id: str, body: UpdateUserBody, me: CurrentUser, db: DB):
         raise DUPLICATE from None
     if not user:
         raise NOT_FOUND
+    # which fields changed (not their values: a password stays out of the logs), and the role if it changed
+    audit.info("user updated", extra={"user_id": me["id"], "target_user_id": user.id,
+                                      "fields": sorted(changes), "role": user.role})
     return {"user": camel({**public(user), "created_at": user.created_at})}
 
 
@@ -70,4 +75,5 @@ async def delete_user(id: str, me: CurrentUser, db: DB):
         raise HTTPException(409, "This user opened investigations")
     await db.execute(delete(User).where(User.id == user_id))  # enrollments and views cascade
     await db.commit()
+    audit.info("user deleted", extra={"user_id": me["id"], "target_user_id": user_id})
     return Response(status_code=204)

@@ -10,6 +10,7 @@ from auth import CurrentUser, current_user, require_role
 from codebook import CODES_PER_COURSE
 from db import DB
 from invite_code import generate_invite_code, normalize_invite_code
+from logs import audit
 from models import Case, Course, Enrollment, User, Video, camel
 from schemas import CreateCourseBody, JoinBody, StudentBody, UpdateCourseBody
 from storage import delete_in_background, video_prefixes
@@ -67,7 +68,8 @@ async def take_code_index(db: AsyncSession, course_id: UUID) -> int:
         .values(next_code_index=Course.next_code_index + 1)
         .returning(Course.next_code_index - 1)
     )
-    if index is None:
+    if index is None:  # a warning: nobody else can join until a new course is made
+        audit.warning("course full", extra={"course_id": course_id, "codes": CODES_PER_COURSE})
         raise HTTPException(400, "This course is full")
     return index
 
@@ -114,21 +116,27 @@ async def create_course(body: CreateCourseBody, user: CurrentUser, db: DB):
         .returning(Course)
     )
     await db.commit()
+    audit.info("course created",
+               extra={"user_id": user["id"], "course_id": course.id, "teacher_id": owner_id})
     return {"course": camel({c.name: getattr(course, c.name) for c in Course.__table__.columns})}
 
 
-async def enroll(db: AsyncSession, course_id: UUID, student_id: UUID):
-    """Gives the student access: a new enrollment, or a removed one switched back on."""
+async def enroll(db: AsyncSession, course_id: UUID, student_id: UUID, by: UUID):
+    """Gives the student access: a new enrollment, or a removed one switched back on. `by` did it."""
     row = await db.scalar(select(Enrollment).where(
         Enrollment.course_id == course_id, Enrollment.student_id == student_id))
     if row:
+        how, index = ("returned" if row.removed_at else "already enrolled"), row.code_index
         row.removed_at = None
     else:
-        index = await take_code_index(db, course_id)
+        how, index = "new", await take_code_index(db, course_id)
         await db.execute(
             pg_insert(Enrollment).values(course_id=course_id, student_id=student_id, code_index=index)
             .on_conflict_do_nothing())
     await db.commit()
+    # the code index says which watermark code is this student's in the course
+    audit.info("enrolled", extra={"user_id": by, "student_id": student_id, "course_id": course_id,
+                                  "how": how, "code_index": index})
 
 
 @router.post("/join", dependencies=[require_role("student")])
@@ -138,12 +146,13 @@ async def join_course(body: JoinBody, user: CurrentUser, db: DB):
     course = (await db.execute(
         select(Course.id, Course.title).where(Course.invite_code == code)
     )).one_or_none()
-    if not course:
+    if not course:  # a warning: many in a row means someone is guessing codes
+        audit.warning("invalid invitation code", extra={"user_id": user["id"]})
         raise HTTPException(404, "Invalid invitation code")
 
     # Joining twice is not an error, and neither is coming back after a removal:
     # the student keeps the code_index they already have.
-    await enroll(db, course.id, user["id"])
+    await enroll(db, course.id, user["id"], by=user["id"])
     return {"course": {"id": course.id, "title": course.title}}
 
 
@@ -186,6 +195,9 @@ async def update_course(id: str, body: UpdateCourseBody, user: CurrentUser, db: 
     if changes:
         await db.execute(update(Course).where(Course.id == course.id).values(**changes))
         await db.commit()
+        audit.info("course updated", extra={"user_id": user["id"], "course_id": course.id,
+                                            "fields": sorted(changes),
+                                            "teacher_id": changes.get("teacher_id", course.teacher_id)})
     return await get_course(id, user, db)
 
 
@@ -196,11 +208,13 @@ async def delete_course(id: str, user: CurrentUser, db: DB):
     if not course:
         raise NOT_FOUND
     # the files are found through the rows, so list them before the rows are gone
-    video_ids = await db.scalars(select(Video.id).where(Video.course_id == course.id))
-    leak_keys = await db.scalars(select(Case.leak_key).where(Case.course_id == course.id))
-    prefixes = [p for v in video_ids for p in video_prefixes(v)] + list(leak_keys)
+    video_ids = list(await db.scalars(select(Video.id).where(Video.course_id == course.id)))
+    leak_keys = list(await db.scalars(select(Case.leak_key).where(Case.course_id == course.id)))
+    prefixes = [p for v in video_ids for p in video_prefixes(v)] + leak_keys
     await db.execute(delete(Course).where(Course.id == course.id))
     await db.commit()
+    audit.info("course deleted", extra={"user_id": user["id"], "course_id": course.id,
+                                        "videos": len(video_ids), "cases": len(leak_keys)})
     delete_in_background(prefixes)  # after the response: deleting many files can take a while
     return Response(status_code=204)
 
@@ -216,6 +230,7 @@ async def regenerate_invite_code(id: str, user: CurrentUser, db: DB):
         .values(invite_code=generate_invite_code()).returning(Course.invite_code)
     )
     await db.commit()
+    audit.info("invitation code replaced", extra={"user_id": user["id"], "course_id": course.id})
     return {"inviteCode": code}
 
 
@@ -244,7 +259,7 @@ async def add_student(id: str, body: StudentBody, user: CurrentUser, db: DB):
     )).one_or_none()
     if not student:
         raise HTTPException(404, "No student account with this email")
-    await enroll(db, course.id, student.id)
+    await enroll(db, course.id, student.id, by=user["id"])
     enrolled_at = await db.scalar(select(Enrollment.enrolled_at).where(
         Enrollment.course_id == course.id, Enrollment.student_id == student.id))
     return {"student": camel({**student._mapping, "enrolled_at": enrolled_at})}
@@ -259,10 +274,13 @@ async def remove_enrollment(id: str, student_id: str, user: CurrentUser, db: DB)
     student_uuid = to_uuid(student_id)
     if not student_uuid:
         raise HTTPException(400, "studentId must be a valid id")
-    await db.execute(
+    removed = await db.execute(
         update(Enrollment).where(Enrollment.course_id == course.id, Enrollment.student_id == student_uuid,
                                  Enrollment.removed_at.is_(None))
         .values(removed_at=func.now())
     )
     await db.commit()
+    if removed.rowcount:  # removing someone who is not enrolled changes nothing, so it is not logged
+        audit.info("student removed", extra={"user_id": user["id"], "student_id": student_uuid,
+                                             "course_id": course.id})
     return Response(status_code=204)

@@ -232,13 +232,23 @@ npm run dev
 - **Containers** write their logs to stdout; Docker keeps them.
 - **Alloy** (`infra/alloy/config.alloy`) asks Docker for this project's containers, reads their logs and labels each line with its compose service (`api`, `ingest`, `forensic`, `web`, `postgres`, ...).
 - **Loki** (`infra/loki/config.yaml`) stores the lines for a week.
-- **Grafana** opens on the provisioned "Vanta Learn" dashboard (`infra/grafana/`): log volume per service, errors and warnings, RabbitMQ messages per type, API responses by status, upload and investigation times, verdicts, and the lines themselves.
+- **Grafana** opens on the provisioned "Vanta Learn" dashboard (`infra/grafana/`): log volume per service, errors and warnings, RabbitMQ messages per type, API responses by status, upload and investigation times, verdicts, who did what, what each investigation read, and the lines themselves.
 
-The API and the workers log one JSON object per line (`logs.py`): `level`, `logger`, `msg` and fields such as `video_id`, `case_id`, `type` (the RabbitMQ message) or `timings`. Alloy turns `level` into a label. Every message published or handled through RabbitMQ is logged with its video or case id (`bus.py`; progress messages only at DEBUG), so typing an id into the dashboard's Search box shows one upload or investigation going through the API, RabbitMQ and the worker. In Grafana's Explore, for example:
+The API and the workers log one JSON object per line (`logs.py`): `level`, `logger`, `msg` and fields such as `video_id`, `case_id`, `type` (the RabbitMQ message) or `timings`. Alloy turns `level` into a label. Every message published or handled through RabbitMQ is logged with its video or case id (`bus.py`; progress messages only at DEBUG), so typing an id into the dashboard's Search box shows one upload or investigation going through the API, RabbitMQ and the worker.
+
+What is logged, so a question about the past can be answered later:
+
+- **Who did what** (`logger="audit"`, API): sign-ins (failed ones as warnings, with the e-mail tried), sign-ups, password and profile changes; accounts, courses, invitation codes, enrollments (with the student's code index), videos and cases created, changed or deleted; the first time each person streams a lecture (from then on they are a possible source of a leak); and refusals: a forbidden request, a session token the API did not sign, a removed student trying to stream, a wrong invitation code, a full course. `user_id` is always who acted; people are logged by id, not by name or e-mail.
+- **Jobs**: each upload and investigation, stage by stage. `video ready` (ingest) gives the segments made, their length, the watermark settings and whether a redelivered job only reused stored work. `case analysed` (forensic) gives what Modal read in the leak: the seconds read, how many video and audio windows passed the checksum, and the tag vote (the best video tag, its votes, and the votes it needed to count as a watermark). `case decided` (API) gives the verdict and everything it rests on: the reason, the tag and lecture, how many people were compared, the best match by id, its posterior, how many observed positions agreed with its code and told it apart from the runner-up, and the clock fit. The detection numbers are also kept with the case's verdict in the database, where they outlive the week Loki keeps.
+- **Failures**: a failed job (warning, with the error), a route that crashed (error, with method, path and traceback; the client gets `{"error"}` like any other error), files that could not be deleted.
+
+Levels: INFO for a change that happened, WARNING for something refused or failed that may matter, ERROR for a bug or a broken dependency. In Grafana's Explore, for example:
 
 ```
 {service=~"api|ingest"} | json | video_id="<id>"
-{service="forensic"} | json | msg="case analysed" | line_format "{{.case_id}} {{.timings_total}} s"
+{service="api"} | json | logger="audit" | user_id="<id>"
+{service=~"forensic|api"} | json | case_id="<id>"
+{service="forensic"} | json | msg="case analysed" | line_format "{{.case_id}} video {{.detection_video_valid}}/{{.detection_video_windows}} valid, {{.detection_vote_votes}} of {{.detection_vote_needed}} votes"
 ```
 
 `docker compose logs -f api ingest forensic` shows the same lines in a terminal.

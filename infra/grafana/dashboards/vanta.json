@@ -408,6 +408,72 @@
     },
     {
       "type": "logs",
+      "title": "Who did what",
+      "description": "Audit lines (logger=audit): sign-ins, account, course, enrollment, video and case changes, and each first view of a lecture. user_id is who did it; open a line for its fields.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 12,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "queryType": "range",
+          "expr": "{service=\"api\"} | json | logger=\"audit\" | line_format \"{{.level}} {{.msg}}  user={{.user_id}}\""
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending",
+        "enableLogDetails": true
+      },
+      "id": 9
+    },
+    {
+      "type": "logs",
+      "title": "Investigations: what was read",
+      "description": "For each analysed leak: seconds read; video and audio windows that passed the checksum out of those read; the best video tag and its votes against the votes needed. Few valid windows or too few votes means no watermark survived (the verdict is then inconclusive).",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 24,
+        "w": 12,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "queryType": "range",
+          "expr": "{service=\"forensic\"} | json | msg=\"case analysed\" | line_format \"{{.case_id}}  watermark={{.watermark}}  {{.detection_seconds}} s read  video {{.detection_video_valid}}/{{.detection_video_windows}} valid  audio {{.detection_audio_valid}}/{{.detection_audio_windows}} valid  best tag {{.detection_vote_best_tag}}: {{.detection_vote_votes}} votes of {{.detection_vote_needed}} needed\""
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending",
+        "enableLogDetails": true
+      },
+      "id": 10
+    },
+    {
+      "type": "logs",
       "title": "Logs",
       "description": "Type a video or case id in Search to follow one job through the API, RabbitMQ and the worker.",
       "datasource": {
@@ -416,7 +482,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 24,
+        "y": 34,
         "w": 24,
         "h": 14
       },

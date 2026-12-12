@@ -52,5 +52,6 @@ def verdict(llr, observed, codes: np.ndarray, student_ids) -> dict:
         "student": student_ids[best],
         "posterior": float(post[best]),
         "match": [agree, observed_n],
+        "distinct": len(discriminating),  # observed positions where best and runner-up differ (K_MIN)
         "shortlist": [(student_ids[i], float(post[i])) for i in order[:10]],  # the 10 most likely
     }

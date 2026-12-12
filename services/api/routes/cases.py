@@ -8,6 +8,7 @@ from sqlalchemy import insert, select
 from auth import CurrentUser, current_user, require_role
 from bus import publish
 from db import DB
+from logs import audit
 from models import Case, Course, User, Video, VideoView, camel
 from routes.courses import NOT_FOUND, find_manageable
 from storage import save_leak
@@ -56,6 +57,8 @@ async def open_case(id: str, user: CurrentUser, db: DB, file: Annotated[UploadFi
     )
     opener = await db.scalar(select(User.name).where(User.id == user["id"]))
     await db.commit()
+    audit.info("case opened", extra={"user_id": user["id"], "course_id": course.id, "case_id": case_id,
+                                     "file": file.filename, "bytes": file.size})
     # Modal only gets the file: no roster, no codes, no tag.
     await publish("commands", "forensic.case", {"case_id": str(case_id), "leak_key": leak_key})
     return {"case": public(case, opener)}
