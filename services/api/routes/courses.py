@@ -24,13 +24,16 @@ TEACHERS_AND_ADMINS = require_role("admin", "teacher")
 # What a course looks like in the API (the invite code is added only for managers).
 # The counts are subqueries: "ready" lectures only, and active (not removed) students only. They use
 # aliases so they are not mixed up with the Enrollment the student's course list joins.
-Lecture, Member = aliased(Video), aliased(Enrollment)
+Lecture, Member, Person = aliased(Video), aliased(Enrollment), aliased(User)
+# Enrollments also hold the watermark codes of staff who streamed the course; these are the students.
+STUDENT_IDS = select(Person.id).where(Person.role == "student")
 COURSE = (
     Course.id, Course.title, Course.description, Course.teacher_id,
     User.name.label("teacher_name"), User.email.label("teacher_email"), Course.created_at,
     select(func.count()).where(Lecture.course_id == Course.id, Lecture.status == "ready")
     .scalar_subquery().label("lecture_count"),
-    select(func.count()).where(Member.course_id == Course.id, Member.removed_at.is_(None))
+    select(func.count()).where(Member.course_id == Course.id, Member.removed_at.is_(None),
+                               Member.user_id.in_(STUDENT_IDS))
     .scalar_subquery().label("student_count"),
 )
 
@@ -53,7 +56,7 @@ async def is_enrolled(db: AsyncSession, course_id: UUID, student_id: UUID) -> bo
     """True for an active enrollment (a removed student keeps their row for the leak roster, not access)."""
     row = await db.scalar(
         select(Enrollment.id).where(
-            Enrollment.course_id == course_id, Enrollment.student_id == student_id,
+            Enrollment.course_id == course_id, Enrollment.user_id == student_id,
             Enrollment.removed_at.is_(None),
         )
     )
@@ -92,7 +95,7 @@ async def list_courses(user: CurrentUser, db: DB):
         query = query.where(Course.teacher_id == user["id"])
     elif user["role"] == "student":  # a student sees only the courses they joined
         query = query.join(Enrollment, Enrollment.course_id == Course.id)
-        query = query.where(Enrollment.student_id == user["id"], Enrollment.removed_at.is_(None))
+        query = query.where(Enrollment.user_id == user["id"], Enrollment.removed_at.is_(None))
     rows = await db.execute(query.order_by(Course.created_at.desc()))
     return {"courses": [camel(r) for r in rows.mappings()]}
 
@@ -124,14 +127,14 @@ async def create_course(body: CreateCourseBody, user: CurrentUser, db: DB):
 async def enroll(db: AsyncSession, course_id: UUID, student_id: UUID, by: UUID):
     """Gives the student access: a new enrollment, or a removed one switched back on. `by` did it."""
     row = await db.scalar(select(Enrollment).where(
-        Enrollment.course_id == course_id, Enrollment.student_id == student_id))
+        Enrollment.course_id == course_id, Enrollment.user_id == student_id))
     if row:
         how, index = ("returned" if row.removed_at else "already enrolled"), row.code_index
         row.removed_at = None
     else:
         how, index = "new", await take_code_index(db, course_id)
         await db.execute(
-            pg_insert(Enrollment).values(course_id=course_id, student_id=student_id, code_index=index)
+            pg_insert(Enrollment).values(course_id=course_id, user_id=student_id, code_index=index)
             .on_conflict_do_nothing())
     await db.commit()
     # the code index says which watermark code is this student's in the course
@@ -241,8 +244,8 @@ async def list_students(id: str, user: CurrentUser, db: DB):
         raise NOT_FOUND
     rows = await db.execute(
         select(User.id, User.name, User.email, Enrollment.enrolled_at)
-        .select_from(Enrollment).join(User, Enrollment.student_id == User.id)
-        .where(Enrollment.course_id == course.id, Enrollment.removed_at.is_(None))
+        .select_from(Enrollment).join(User, Enrollment.user_id == User.id)
+        .where(Enrollment.course_id == course.id, Enrollment.removed_at.is_(None), User.role == "student")
         .order_by(Enrollment.enrolled_at)
     )
     return {"students": [camel(r) for r in rows.mappings()]}
@@ -261,7 +264,7 @@ async def add_student(id: str, body: StudentBody, user: CurrentUser, db: DB):
         raise HTTPException(404, "No student account with this email")
     await enroll(db, course.id, student.id, by=user["id"])
     enrolled_at = await db.scalar(select(Enrollment.enrolled_at).where(
-        Enrollment.course_id == course.id, Enrollment.student_id == student.id))
+        Enrollment.course_id == course.id, Enrollment.user_id == student.id))
     return {"student": camel({**student._mapping, "enrolled_at": enrolled_at})}
 
 
@@ -275,8 +278,8 @@ async def remove_enrollment(id: str, student_id: str, user: CurrentUser, db: DB)
     if not student_uuid:
         raise HTTPException(400, "studentId must be a valid id")
     removed = await db.execute(
-        update(Enrollment).where(Enrollment.course_id == course.id, Enrollment.student_id == student_uuid,
-                                 Enrollment.removed_at.is_(None))
+        update(Enrollment).where(Enrollment.course_id == course.id, Enrollment.user_id == student_uuid,
+                                 Enrollment.removed_at.is_(None), Enrollment.user_id.in_(STUDENT_IDS))
         .values(removed_at=func.now())
     )
     await db.commit()

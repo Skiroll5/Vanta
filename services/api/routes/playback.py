@@ -15,7 +15,7 @@ from codebook import code_for, variant
 from config import DEMO_HUD
 from db import DB
 from logs import audit
-from models import Course, Enrollment, StaffCode, Video, VideoView
+from models import Course, Enrollment, Video, VideoView
 from routes.courses import NOT_FOUND, can_manage, take_code_index, to_uuid
 from storage import stream
 
@@ -41,24 +41,23 @@ async def get_access(db, user, video_id: str) -> tuple[list, list]:
     )).one_or_none()
     if not row or row.status != "ready":
         raise NOT_FOUND
+    code_query = select(Enrollment.code_index).where(
+        Enrollment.course_id == row.id, Enrollment.user_id == user["id"])
     if can_manage(user, row.teacher_id):
-        # Staff get their own code the first time they stream the course: only someone who streamed
-        # it can have leaked a copy, so this keeps the roster small.
-        index = await db.scalar(select(StaffCode.code_index).where(
-            StaffCode.course_id == row.id, StaffCode.user_id == user["id"]))
+        # Staff get an enrollment (their code) the first time they stream the course: only someone who
+        # streamed it can have leaked a copy, so this keeps the roster small.
+        index = await db.scalar(code_query)
         if index is None:
             new = await take_code_index(db, row.id)
             # Two first requests at once: the second insert does nothing and re-reads the winner's row.
-            await db.execute(pg_insert(StaffCode).values(course_id=row.id, user_id=user["id"], code_index=new)
+            await db.execute(pg_insert(Enrollment).values(course_id=row.id, user_id=user["id"], code_index=new)
                              .on_conflict_do_nothing(index_elements=["course_id", "user_id"]))
             await db.commit()
-            index = await db.scalar(select(StaffCode.code_index).where(
-                StaffCode.course_id == row.id, StaffCode.user_id == user["id"]))
+            index = await db.scalar(code_query)
             audit.info("staff code given",
                        extra={"user_id": user["id"], "course_id": row.id, "code_index": index})
     else:  # an enrolled student
-        index = await db.scalar(select(Enrollment.code_index).where(
-            Enrollment.course_id == row.id, Enrollment.student_id == user["id"],
+        index = await db.scalar(code_query.where(
             Enrollment.removed_at.is_(None)))  # a removed student has no access
         if index is None:  # a warning: e.g. a removed student still trying to watch
             audit.warning("playback refused", extra={"user_id": user["id"], "video_id": vid,

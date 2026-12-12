@@ -123,3 +123,16 @@ async def test_a_code_leads_back_to_its_viewer(call, data):
     found = (await call("teacher", "GET", f"/viewing-sessions/{typed}")).json()["session"]
     assert found["viewer"]["id"] == str(data["student"]) and found["video"]["id"] == str(data["ready"])
     assert found["tampering"] == 0
+
+
+async def test_staff_who_stream_get_a_code_but_stay_off_the_roster(call, data):
+    """Streaming gives the admin and the teacher an enrollment (their watermark code), but the roster,
+    the student count and the remove button still only see students."""
+    for who in ("admin", "teacher"):
+        assert (await call(who, "GET", f"/videos/{data['ready']}/720p.m3u8")).status_code == 200
+    students = (await call("teacher", "GET", f"/courses/{data['course']}/students")).json()["students"]
+    assert [s["id"] for s in students] == [str(data["student"])]
+    course = (await call("teacher", "GET", f"/courses/{data['course']}")).json()["course"]
+    assert course["studentCount"] == 1
+    await call("teacher", "DELETE", f"/courses/{data['course']}/enrollments/{data['admin']}")
+    assert (await call("admin", "GET", f"/videos/{data['ready']}/720p.m3u8")).status_code == 200

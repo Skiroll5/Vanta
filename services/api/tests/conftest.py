@@ -51,7 +51,7 @@ async def data():
             title="Course", teacher_id=ids["teacher"], invite_code="TESTCDE2", next_code_index=2,
         ).returning(Course.id))
         await session.execute(insert(Enrollment).values(
-            course_id=ids["course"], student_id=ids["student"], code_index=1))
+            course_id=ids["course"], user_id=ids["student"], code_index=1))
         ids["ready"] = await session.scalar(insert(Video).values(
             course_id=ids["course"], title="Ready lecture", raw_key="raw/ready.mp4", status="ready",
             segments=[[0, 2.0], [2, 2.0]]).returning(Video.id))

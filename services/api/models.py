@@ -48,28 +48,20 @@ class Course(Base):
 
 
 class Enrollment(Base):
+    """A person's watermark code in a course. For a student it is also their access to the course; a
+    teacher or admin gets a row the first time they stream the course, and their access comes from
+    managing it (users.role tells the two apart)."""
     __tablename__ = "enrollments"
     __table_args__ = (
-        UniqueConstraint("course_id", "student_id"),
+        UniqueConstraint("course_id", "user_id"),
         UniqueConstraint("course_id", "code_index"),
     )
     id: Mapped[uuid.UUID] = id_column()
     course_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("courses.id", ondelete="cascade"))
-    student_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="cascade"))
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="cascade"))
     enrolled_at: Mapped[datetime] = created_column("enrolled_at")
     code_index: Mapped[int] = mapped_column(Integer)  # which watermark code (see codebook.py); never reused
     removed_at: Mapped[datetime | None]  # soft removal: no access, but the code stays in the leak roster
-
-
-class StaffCode(Base):
-    """A teacher's or admin's watermark code in a course, given when they first stream one of its videos."""
-    __tablename__ = "staff_codes"
-    __table_args__ = (UniqueConstraint("course_id", "code_index"),)
-    course_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("courses.id", ondelete="cascade"), primary_key=True)
-    user_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("users.id", ondelete="cascade"), primary_key=True)
-    code_index: Mapped[int] = mapped_column(Integer)  # from the same counter as enrollments.code_index
 
 
 class Video(Base):

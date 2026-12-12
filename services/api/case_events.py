@@ -6,7 +6,7 @@ from sqlalchemy import func, select, update
 
 from codebook import code_for
 from db import Session
-from models import Case, Enrollment, StaffCode, User, Video, VideoView
+from models import Case, Enrollment, User, Video, VideoView
 from routes.videos import video_tag
 from verdict import verdict
 
@@ -36,16 +36,14 @@ async def decide(db, course_id, evidence: dict) -> dict:
     # people with a code in this course who streamed one of those videos, and when they first did
     first = func.min(VideoView.first_seen).label("first_seen")
     ids = [v.id for v in videos]
-    people = []  # students, then teachers/admins
-    # ALL enrollments count, removed or not: removing a student must not hide a leak from them.
-    for model, who in ((Enrollment, Enrollment.student_id), (StaffCode, StaffCode.user_id)):
-        rows = await db.execute(
-            select(User.id, User.name, User.email, User.role, model.code_index, first)
-            .join(User, who == User.id)
-            .join(VideoView, VideoView.user_id == User.id)
-            .where(model.course_id == course_id, VideoView.video_id.in_(ids))
-            .group_by(User.id, User.name, User.email, User.role, model.code_index))
-        people += rows.all()
+    # ALL enrollments count, students and staff, removed or not: removing a student must not hide a
+    # leak from them.
+    people = (await db.execute(
+        select(User.id, User.name, User.email, User.role, Enrollment.code_index, first)
+        .join(User, Enrollment.user_id == User.id)
+        .join(VideoView, VideoView.user_id == User.id)
+        .where(Enrollment.course_id == course_id, VideoView.video_id.in_(ids))
+        .group_by(User.id, User.name, User.email, User.role, Enrollment.code_index))).all()
     if not people:
         return {"verdict": "INCONCLUSIVE", "reason": "Nobody in this course has streamed the lecture this "
                 f"recording comes from ({', '.join(v.title for v in videos)})."}
