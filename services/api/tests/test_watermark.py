@@ -128,8 +128,9 @@ def test_too_few_positions_observed():
 
 
 def test_leaker_not_on_the_list():
-    # A removed student's code (index 50) is not among the candidates: the closest code still differs in
-    # at least 6 of 16 positions, below the 80% match, so nobody is named.
+    # The leaker's code (index 50) is not among the candidates, as for a recording of another course's
+    # lecture that carries the same tag. The closest code still differs in at least 6 of 16 positions,
+    # below the 80% match, so nobody is named.
     result = verdict(evidence_from(code_for(COURSE, 50)), range(16), CODES, PEOPLE)
     assert result["verdict"] == "INCONCLUSIVE"
     assert result["match"][0] <= 16 - MIN_DISTANCE

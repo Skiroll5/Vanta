@@ -39,8 +39,9 @@ def verdict(llr, observed, codes: np.ndarray, student_ids) -> dict:
         discriminating = np.flatnonzero((codes[best] != codes[int(order[1])]) & mask)
     else:  # only one person: nobody to compare with, so every observed position is evidence
         discriminating = np.flatnonzero(mask)
-    # Open set: the leaker may not be on the list (e.g. a removed student). The softmax only ranks the
-    # listed people against each other, so also require the best code to fit the evidence on its own.
+    # Open set: the leaker may not be on the list (e.g. a recording of another course's lecture with the same
+    # tag). The softmax only ranks the listed people against each other, so also require the best code to fit
+    # the evidence on its own.
     hard = (np.asarray(llr, float) > 0).astype(int)
     agree = int((codes[best][mask] == hard[mask]).sum())
     observed_n = int(mask.sum())
