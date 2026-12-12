@@ -14,8 +14,6 @@ Vanta Learn distribuisce lezioni in streaming HLS in cui ogni spettatore riceve 
 ![Modal](https://img.shields.io/badge/Modal-GPU_T4-7FEE64)
 ![Grafana](https://img.shields.io/badge/Grafana-13-F46800?logo=grafana&logoColor=white)
 
-> La documentazione tecnica completa (pipeline video, playback, schema del watermark, analisi forense, sicurezza, osservabilità) è in [docs/architettura.md](docs/architettura.md).
-
 ## Funzionalità
 
 - **Gestione didattica** — corsi, codici di invito e iscrizioni con RBAC (`admin`, `teacher`, `student`).
@@ -71,7 +69,6 @@ vanta/
 ├── modal_app/        Applicazione Modal: embedding e rilevamento su GPU
 ├── core/             Libreria di watermarking (payload, embed, detect, clock, HLS)
 ├── infra/            Configurazione di RabbitMQ, SeaweedFS, Loki, Alloy, Grafana e VPS
-├── docs/             Documentazione tecnica
 └── docker-compose.yml
 ```
 
@@ -101,7 +98,7 @@ modal secret create vanta-s3 S3_ENDPOINT=https://s3.vantaseal.it S3_ACCESS_KEY=.
 start.cmd deploy
 ```
 
-Modal deve raggiungere il bucket da Internet, quindi API e Modal puntano allo stesso storage sul VPS (vedi [docs/architettura.md](docs/architettura.md#9-object-storage-su-vps)).
+Modal deve raggiungere il bucket da Internet, quindi API e Modal puntano allo stesso storage sul VPS (configurazione in [infra/vps/](infra/vps/)).
 
 | Servizio | Endpoint |
 |---|---|
