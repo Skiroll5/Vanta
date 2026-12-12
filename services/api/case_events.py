@@ -61,6 +61,10 @@ async def decide(db, course_id, evidence: dict) -> dict:
     return result
 
 
+# the progress bar is only for a running case: once it ends, the columns are emptied
+NO_PROGRESS = {"progress_stage": None, "progress_done": None, "progress_total": None}
+
+
 async def handle_case_event(message: dict):
     """Applies the forensic worker's events to the cases table (same idea as video_events.py).
 
@@ -85,9 +89,9 @@ async def handle_case_event(message: dict):
             # says why it came out this way, also after the logs are gone
             decision["detection"] = data["evidence"].get("detection")
             changes = {"status": "done", "verdict": decision, "timings": data.get("timings"),
-                       "finished_at": func.now()}
+                       "finished_at": func.now()} | NO_PROGRESS
         elif kind == "case.failed":
-            changes = {"status": "failed", "error": data["error"], "finished_at": func.now()}
+            changes = {"status": "failed", "error": data["error"], "finished_at": func.now()} | NO_PROGRESS
         else:
             return
 

@@ -7,6 +7,8 @@ from db import Session
 from models import Video
 
 log = logging.getLogger("videos")
+# the progress bar is only for a video being watermarked: once it ends, the columns are emptied
+NO_PROGRESS = {"progress_stage": None, "progress_done": None, "progress_total": None}
 
 
 async def handle_video_event(message: dict):
@@ -24,9 +26,9 @@ async def handle_video_event(message: dict):
         }
     elif kind == "video.ready":
         changes = {"status": "ready", "segments": data["segments"], "report": data["report"],
-                   "finished_at": func.now()}
+                   "finished_at": func.now()} | NO_PROGRESS
     elif kind == "video.failed":
-        changes = {"status": "failed", "error": data["error"], "finished_at": func.now()}
+        changes = {"status": "failed", "error": data["error"], "finished_at": func.now()} | NO_PROGRESS
     else:
         return
 
