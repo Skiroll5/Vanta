@@ -1,718 +1,1184 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="it">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Vanta: Who leaked this lecture?</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
-<style>
-:root{
-  --bg:#08090b; --panel:#101217; --panel2:#151820; --line:#252932; --text:#eef0f3; --dim:#8a909b; --faint:#4a4f59;
-  --accent:#d4ff3a; --a:#5d6b86; --cyan:#5ce1e6; --orange:#ff9f43; --red:#ff5a5a;
-  --serif:'Instrument Serif', Georgia, serif; --sans:'Inter Tight', system-ui, sans-serif; --mono:'JetBrains Mono', ui-monospace, monospace;
-}
-*{box-sizing:border-box;margin:0;padding:0}
-html,body{height:100%;background:#030405;overflow:hidden;color:var(--text);font-family:var(--sans);-webkit-font-smoothing:antialiased}
-#stage{position:absolute;left:50%;top:50%;width:1600px;height:900px;background:var(--bg);overflow:hidden;
-  transform-origin:center center;box-shadow:0 0 0 1px #111, 0 40px 120px rgba(0,0,0,.6)}
-#stage::before{content:"";position:absolute;inset:0;pointer-events:none;z-index:0;
-  background:radial-gradient(1100px 600px at 85% -15%, rgba(212,255,58,.07), transparent 60%),
-             radial-gradient(900px 500px at -10% 110%, rgba(92,225,230,.05), transparent 60%)}
-
-/* chrome */
-.brand{position:absolute;top:36px;left:120px;z-index:5;font:700 14px/1 var(--mono);letter-spacing:.3em;color:var(--text)}
-.brand i{display:inline-block;width:9px;height:9px;background:var(--accent);margin-right:12px;vertical-align:1px}
-.counter{position:absolute;bottom:34px;right:120px;z-index:5;font:500 13px/1 var(--mono);color:var(--dim);letter-spacing:.1em}
-.counter b{color:var(--text);font-weight:500}
-.hint{position:absolute;bottom:34px;left:120px;z-index:5;font:400 13px/1 var(--mono);color:var(--faint);letter-spacing:.06em}
-.progress{position:absolute;left:0;bottom:0;height:3px;background:var(--accent);z-index:5;transition:width .5s cubic-bezier(.2,.7,.1,1)}
-
-/* slides */
-.slide{position:absolute;inset:0;z-index:1;padding:110px 120px 100px;opacity:0;visibility:hidden;
-  transition:opacity .5s ease, visibility 0s linear .5s}
-.slide.active{opacity:1;visibility:visible;transition:opacity .6s ease}
-.kicker{font:500 14px/1 var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--dim);margin-bottom:26px}
-.kicker b{color:var(--accent);font-weight:500;margin-right:14px}
-.display{font-family:var(--serif);font-weight:400;font-size:84px;line-height:1;letter-spacing:-.01em}
-.display em{font-style:italic;color:var(--accent)}
-.lead{font-size:24px;line-height:1.45;color:var(--dim);max-width:900px}
-.lead strong{color:var(--text);font-weight:500}
-.mono{font-family:var(--mono)}
-.note{font:400 13px/1.5 var(--mono);color:var(--faint)}
-
-/* reveal: children with .rv animate in each time their slide becomes active */
-.slide.active .rv{animation:rise .9s cubic-bezier(.2,.7,.1,1) both;animation-delay:calc(var(--d,0) * 110ms + 120ms)}
-@keyframes rise{from{opacity:0;transform:translateY(26px);filter:blur(8px)}to{opacity:1;transform:none;filter:none}}
-@media (prefers-reduced-motion: reduce){.slide.active .rv{animation:none}}
-
-/* 1 · title */
-.cells{position:absolute;inset:0;display:grid;grid-template-columns:repeat(64,1fr);grid-template-rows:repeat(36,1fr);gap:4px;padding:4px;z-index:0;
-  -webkit-mask-image:radial-gradient(ellipse 70% 70% at 75% 50%, #000 10%, transparent 75%);mask-image:radial-gradient(ellipse 70% 70% at 75% 50%, #000 10%, transparent 75%)}
-.cells div{background:#12151b;border-radius:2px;transition:background .9s ease}
-.cells div.on{background:rgba(212,255,58,.55);transition:background .15s ease}
-.cells div.dim{background:#1c212b}
-.title-wrap{position:relative;z-index:1;margin-top:120px}
-.title-wrap .display{font-size:168px;line-height:.92}
-.title-wrap .lead{margin-top:44px;max-width:760px}
-.title-meta{position:absolute;z-index:1;left:120px;bottom:100px;display:flex;gap:48px;font:400 14px/1.6 var(--mono);color:var(--dim)}
-.title-meta span{color:var(--text)}
-
-/* 2 · problem */
-.cards3{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;margin-top:64px}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:34px 32px;position:relative;overflow:hidden}
-.card h3{font-size:26px;font-weight:600;margin:22px 0 12px}
-.card p{font-size:18px;line-height:1.5;color:var(--dim)}
-.badge{display:inline-flex;align-items:center;gap:10px;font:500 13px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;padding:9px 12px;border-radius:999px;border:1px solid}
-.badge.ok{color:var(--accent);border-color:rgba(212,255,58,.35)}
-.badge.meh{color:var(--orange);border-color:rgba(255,159,67,.35)}
-.badge.no{color:var(--red);border-color:rgba(255,90,90,.35)}
-.card.no::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(135deg, transparent 0 18px, rgba(255,90,90,.035) 18px 19px)}
-.punch{margin-top:70px;font-family:var(--serif);font-size:58px;line-height:1.05}
-.punch em{color:var(--accent)}
-
-/* 3 · idea */
-.idea{display:grid;grid-template-columns:540px 1fr;gap:64px;margin-top:56px;align-items:start}
-.player{border-radius:16px;overflow:hidden;border:1px solid var(--line);background:#0c0e12}
-.screen{aspect-ratio:16/9;position:relative;background:linear-gradient(160deg,#1b2030,#0e1118);padding:34px 38px}
-.screen .t{font-family:var(--serif);font-size:34px;line-height:1.05}
-.screen .l{height:9px;border-radius:5px;background:#2a3142;margin-top:16px}
-.screen .tag{position:absolute;right:16px;top:16px;font:500 11px/1 var(--mono);letter-spacing:.12em;color:var(--dim);background:rgba(0,0,0,.35);padding:7px 9px;border-radius:6px}
-.pbar{height:44px;display:flex;align-items:center;gap:14px;padding:0 16px;font:400 12px var(--mono);color:var(--dim)}
-.pbar .track{flex:1;height:4px;background:#232834;border-radius:2px;overflow:hidden}
-.pbar .fill{height:100%;width:0;background:var(--text);transition:width .7s linear}
-.rows{display:flex;flex-direction:column;gap:22px}
-.row{display:grid;grid-template-columns:110px 1fr;align-items:center;gap:18px}
-.row .who{font-size:20px;font-weight:600}
-.row .who small{display:block;font:400 12px var(--mono);color:var(--faint);margin-top:4px}
-.strip{display:grid;grid-template-columns:repeat(16,1fr);gap:5px}
-.seg{height:52px;border-radius:7px;display:grid;place-items:center;font:700 15px var(--mono);transition:transform .25s ease, box-shadow .25s ease, opacity .25s}
-.seg.A{background:#1a1f29;color:var(--a);border:1px solid #2a3140}
-.seg.B{background:rgba(212,255,58,.12);color:var(--accent);border:1px solid rgba(212,255,58,.35)}
-.strip.playing .seg{opacity:.45}
-.strip.playing .seg.now{opacity:1;transform:translateY(-6px);box-shadow:0 10px 30px rgba(0,0,0,.5)}
-.axis{display:grid;grid-template-columns:110px 1fr;gap:18px;margin-top:-8px}
-.axis .strip{font:400 11px var(--mono);color:var(--faint);text-align:center}
-.caption{margin-top:34px;font-size:20px;color:var(--dim);line-height:1.5}
-.caption b{color:var(--text);font-weight:500}
-
-/* 4 · payload */
-.bits-wrap{margin-top:60px}
-.groups{display:grid;grid-template-columns:4fr 4fr 3fr 5fr;gap:14px;margin-bottom:12px}
-.groups div{font:500 13px var(--mono);letter-spacing:.12em;text-transform:uppercase;padding-bottom:10px;border-bottom:2px solid}
-.bits{display:grid;grid-template-columns:repeat(16,1fr);gap:8px}
-.bit{height:96px;border-radius:12px;display:grid;place-items:center;font:500 40px var(--mono);border:1px solid var(--line);background:var(--panel);transition:all .35s ease}
-.bit.flip{animation:flip .45s ease}
-@keyframes flip{0%{transform:rotateX(0)}50%{transform:rotateX(90deg)}100%{transform:rotateX(0)}}
-.g-pos{--c:var(--cyan)} .g-tag{--c:#b49cff} .g-crc{--c:var(--orange)} .g-var{--c:var(--accent)}
-.groups .g-pos,.groups .g-tag,.groups .g-crc,.groups .g-var{color:var(--c);border-color:var(--c)}
-.bit.one{color:var(--c);border-color:color-mix(in srgb,var(--c) 45%,transparent);background:color-mix(in srgb,var(--c) 10%,var(--panel))}
-.bit.zero{color:var(--faint)}
-.fields{display:grid;grid-template-columns:repeat(4,1fr);gap:22px;margin-top:44px}
-.fields div{border-left:2px solid var(--c);padding:4px 0 4px 18px}
-.fields h4{font:500 14px var(--mono);color:var(--c);letter-spacing:.08em;margin-bottom:10px}
-.fields p{font-size:17px;line-height:1.5;color:var(--dim)}
-.fields .val{font:500 22px var(--mono);color:var(--text);margin-bottom:8px}
-.bitnote{margin-top:44px;display:flex;gap:40px;font-size:17px;color:var(--dim)}
-.bitnote b{color:var(--text);font-weight:500}
-
-/* 5 · codebook */
-.cb{display:grid;grid-template-columns:1fr 360px;gap:70px;margin-top:50px}
-.barcode{display:grid;grid-template-columns:repeat(128,1fr);gap:1px;height:170px}
-.barcode .col{display:grid;grid-template-rows:repeat(16,1fr);gap:1px;transition:opacity .3s, transform .3s}
-.barcode .col i{background:#1a1f29;border-radius:1px}
-.barcode .col i.b{background:rgba(212,255,58,.55)}
-.barcode.cmp .col{opacity:.25}
-.barcode .col.x{opacity:1;transform:scaleY(1.08)}
-.barcode .col.x i{background:#2b3240}
-.barcode .col.x i.b{background:var(--accent)}
-.compare{margin-top:44px;display:flex;flex-direction:column;gap:12px}
-.compare .row{grid-template-columns:150px 1fr}
-.compare .seg{height:46px}
-.compare .seg.diff{outline:2px solid var(--text);outline-offset:2px}
-.distance{margin-top:26px;font-size:22px;color:var(--dim)}
-.distance b{font:700 30px var(--mono);color:var(--accent);margin:0 6px}
-.stats{display:flex;flex-direction:column;gap:30px}
-.stat .n{font-family:var(--serif);font-size:76px;line-height:.9}
-.stat .n small{font-size:34px;color:var(--dim);margin-left:4px}
-.stat p{font-size:16px;color:var(--dim);margin-top:8px;line-height:1.45}
-
-/* 6 · architecture */
-.arch-head{display:flex;justify-content:space-between;align-items:flex-end}
-.legend{display:flex;gap:26px;font:400 14px var(--mono);color:var(--dim)}
-.legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:9px;background:var(--c)}
-svg.arch{margin-top:34px;width:1360px;height:560px;overflow:visible}
-svg.arch .node rect{fill:var(--panel);stroke:#2a2f39;stroke-width:1.5}
-svg.arch .node.key rect{stroke:var(--accent);fill:#12160c}
-svg.arch .node text.t{font:600 22px var(--sans);fill:var(--text)}
-svg.arch .node text.s{font:400 13px var(--mono);fill:var(--dim)}
-svg.arch .wire{fill:none;stroke:#2e333d;stroke-width:2}
-svg.arch .flow{fill:none;stroke-width:2;stroke-dasharray:3 9;animation:dash 1.2s linear infinite;opacity:.8}
-@keyframes dash{to{stroke-dashoffset:-24}}
-svg.arch .lbl{font:400 12.5px var(--mono);fill:var(--dim)}
-svg.arch .obs rect{fill:#0d0f13;stroke:#2a2f39;stroke-dasharray:4 6}
-svg.arch .obs text{font:400 15px var(--mono);fill:var(--dim)}
-
-/* 7 · gateway */
-.gw{display:grid;grid-template-columns:420px 80px 470px 80px 1fr;align-items:center;margin-top:70px}
-.req{display:flex;flex-direction:column;gap:26px}
-.pill{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px 22px}
-.pill .who{font-size:15px;color:var(--dim);margin-bottom:10px}
-.pill code{font:500 17px var(--mono);color:var(--text)}
-.pill code em{font-style:normal;color:var(--cyan)}
-.arrow{height:2px;background:linear-gradient(90deg,transparent,var(--dim));position:relative;margin:0 10px}
-.arrow::after{content:"";position:absolute;right:-1px;top:-5px;border:6px solid transparent;border-left:9px solid var(--dim);border-right:0}
-.apicard{background:#12160c;border:1px solid rgba(212,255,58,.45);border-radius:18px;padding:30px}
-.apicard h3{font:600 24px var(--sans);margin-bottom:22px}
-.apicard ol{list-style:none;display:flex;flex-direction:column;gap:16px;counter-reset:s}
-.apicard li{counter-increment:s;display:grid;grid-template-columns:34px 1fr;font-size:18px;line-height:1.4;color:var(--dim)}
-.apicard li::before{content:counter(s);font:700 14px var(--mono);color:var(--accent);padding-top:3px}
-.apicard li b{color:var(--text);font-weight:500}
-.apicard .cache{margin-top:22px;font:400 13px var(--mono);color:var(--faint)}
-.files{display:flex;flex-direction:column;gap:26px}
-.file{border-radius:14px;padding:22px;font:700 24px var(--mono)}
-.file.A{background:#1a1f29;color:#9fb0d0;border:1px solid #2a3140}
-.file.B{background:rgba(212,255,58,.1);color:var(--accent);border:1px solid rgba(212,255,58,.35)}
-.file small{display:block;font:400 13px var(--mono);color:var(--dim);margin-top:8px}
-.gw-foot{margin-top:60px;display:flex;gap:60px;font-size:19px;color:var(--dim)}
-.gw-foot b{color:var(--text);font-weight:500}
-.gw-foot code{font:500 17px var(--mono);color:var(--cyan)}
-
-/* 8 · forensics */
-.steps{display:flex;gap:10px;margin-top:44px;flex-wrap:nowrap}
-.step{flex:1;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 16px 18px;transition:border-color .4s, background .4s}
-.step .i{font:700 12px var(--mono);color:var(--faint);letter-spacing:.1em}
-.step h5{font-size:17px;font-weight:600;margin:8px 0 6px}
-.step p{font:400 12.5px/1.45 var(--mono);color:var(--dim)}
-.step.on{border-color:rgba(212,255,58,.5);background:#12160c}
-.step.on .i{color:var(--accent)}
-.fx{display:grid;grid-template-columns:1fr 420px;gap:60px;margin-top:40px}
-.chart{position:relative;height:300px;display:grid;grid-template-columns:repeat(16,1fr);gap:10px;align-items:center}
-.chart::before{content:"";position:absolute;left:0;right:0;top:50%;height:1px;background:#3a3f4a}
-.bar{position:relative;height:100%}
-.bar i{position:absolute;left:0;right:0;border-radius:5px;transform-origin:var(--o);transform:scaleY(0);transition:transform .8s cubic-bezier(.2,.7,.1,1)}
-.bar i.pos{bottom:50%;--o:bottom;background:var(--accent)}
-.bar i.neg{top:50%;--o:top;background:var(--a)}
-.bar.unseen i{background:none;border:1px dashed #3a3f4a;height:40px !important;transform:none;top:calc(50% - 20px);bottom:auto}
-.chart.grow .bar i{transform:scaleY(1)}
-.bar span{position:absolute;left:0;right:0;bottom:-34px;text-align:center;font:400 12px var(--mono);color:var(--faint)}
-.bar b{position:absolute;left:0;right:0;top:-30px;text-align:center;font:700 13px var(--mono)}
-.chart-labels{display:flex;justify-content:space-between;margin-top:48px;font:400 13px var(--mono);color:var(--faint)}
-.cands h4{font:500 13px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--dim);margin-bottom:16px}
-.cand{display:grid;grid-template-columns:1fr 110px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line);font-size:19px}
-.cand .p{font:500 17px var(--mono);text-align:right;color:var(--dim)}
-.cand.top{color:var(--accent)}
-.cand.top .p{color:var(--accent)}
-.cand .meter{grid-column:1/-1;height:4px;background:#1c2028;border-radius:2px;margin-top:10px;overflow:hidden}
-.cand .meter i{display:block;height:100%;background:currentColor;width:0;transition:width 1s cubic-bezier(.2,.7,.1,1) .4s}
-
-/* 9 · verdict */
-.gates{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;margin-top:64px}
-.gate{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:30px;transition:border-color .5s, background .5s}
-.gate .q{font:500 13px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
-.gate .v{font-family:var(--serif);font-size:64px;margin:16px 0 6px;line-height:1}
-.gate .r{font:400 15px var(--mono);color:var(--faint)}
-.gate p{font-size:17px;line-height:1.5;color:var(--dim);margin-top:18px}
-.gate .tick{float:right;width:34px;height:34px;border-radius:50%;border:1.5px solid var(--faint);display:grid;place-items:center;color:transparent;font-weight:700;transition:all .4s}
-.gate.pass{border-color:rgba(212,255,58,.5);background:#12160c}
-.gate.pass .tick{background:var(--accent);border-color:var(--accent);color:#000}
-.outcome{margin-top:52px;display:flex;align-items:center;gap:40px}
-.stamp{font:700 30px var(--mono);letter-spacing:.2em;padding:16px 26px;border:3px solid var(--accent);color:var(--accent);border-radius:10px;transform:rotate(-4deg) scale(1.6);opacity:0;transition:all .45s cubic-bezier(.3,1.6,.5,1)}
-.stamp.show{opacity:1;transform:rotate(-4deg) scale(1)}
-.outcome p{font-size:20px;line-height:1.5;color:var(--dim);max-width:760px}
-.outcome p b{color:var(--text);font-weight:500}
-
-/* 10 · graded */
-.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:20px;margin-top:48px}
-.tile{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:24px 24px;min-height:200px;display:flex;flex-direction:column;transition:transform .3s, border-color .3s}
-.tile:hover{transform:translateY(-4px);border-color:#3a404c}
-.tile .ix{font:700 12px var(--mono);color:var(--accent);letter-spacing:.12em}
-.tile h4{font-size:24px;font-weight:600;margin:14px 0 10px}
-.tile p{font-size:16px;line-height:1.5;color:var(--dim);flex:1}
-.tile code{font:400 12px var(--mono);color:var(--faint);margin-top:14px;display:block}
-
-/* 11 · decisions */
-.dec{display:grid;grid-template-columns:repeat(3,1fr);gap:56px;margin-top:70px}
-.dec .n{font-family:var(--serif);font-size:120px;line-height:.8;color:#20252e}
-.dec h3{font-family:var(--serif);font-weight:400;font-size:42px;line-height:1.05;margin:20px 0 18px}
-.dec h3 em{color:var(--accent)}
-.dec p{font-size:18px;line-height:1.55;color:var(--dim)}
-.dec code{font:400 15px var(--mono);color:var(--cyan)}
-
-/* 12 · close */
-.close-wrap{display:flex;flex-direction:column;justify-content:center;height:100%;position:relative;z-index:1}
-.close-wrap .display{font-size:150px;line-height:.92}
-.close-wrap .lead{margin-top:40px}
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vanta Learn · Watermarking forense per l'e-learning</title>
+  <link rel="stylesheet" href="css/fonts.css">
+  <link rel="stylesheet" href="css/deck.css">
 </head>
 <body>
-<div id="stage">
-  <div class="brand"><i></i>VANTA</div>
 
-  <!-- 1 · Title -->
-  <section class="slide" data-hook="title">
-    <div class="cells" id="cells"></div>
-    <div class="title-wrap">
-      <div class="kicker rv"><b>●</b>Vanta Learn · lectures Secured by Vanta</div>
-      <h1 class="display rv" style="--d:1">Who leaked<br><em>this lecture?</em></h1>
-      <p class="lead rv" style="--d:2">An e-learning platform where every student's stream carries an invisible watermark, so a leaked recording leads back to <strong>the account it came from.</strong></p>
-    </div>
-    <div class="title-meta rv" style="--d:4">
-      <div>Project<br><span>Web Technologies, 2026</span></div>
-      <div>Stack<br><span>React · FastAPI · RabbitMQ · Modal</span></div>
-    </div>
-  </section>
+<!-- Definizioni SVG globali: Marchio Vanta Learn (da web/src/components/brand/Logo.tsx) -->
+<svg width="0" height="0" style="position:absolute;pointer-events:none" aria-hidden="true">
+  <defs>
+    <mask id="vanta-shield-mask">
+      <rect width="32" height="32" fill="#fff"/>
+      <path d="M10.5 11.5 16 21.5" stroke="#000" stroke-width="3.2" stroke-linecap="round"/>
+      <path d="M21.5 11.5 16 21.5" stroke="#000" stroke-width="3.2" stroke-linecap="round" opacity="0.55"/>
+    </mask>
+    <symbol id="vanta-logo" viewBox="0 0 32 32">
+      <path mask="url(#vanta-shield-mask)" fill="currentColor" d="M16 2 28 6.5V15c0 7.5-5.5 12.5-12 15C9.5 27.5 4 22.5 4 15V6.5L16 2Z"/>
+    </symbol>
+  </defs>
+</svg>
 
-  <!-- 2 · Problem -->
-  <section class="slide">
-    <div class="kicker rv"><b>01</b>The problem</div>
-    <h2 class="display rv" style="--d:1">DRM stops downloads.<br><em>It can't stop a phone.</em></h2>
-    <div class="cards3">
-      <div class="card rv" style="--d:2">
-        <span class="badge ok">✓ Solved</span>
-        <h3>Saving the file</h3>
-        <p>HLS segments behind a session cookie. There is no single file to download.</p>
-      </div>
-      <div class="card rv" style="--d:3">
-        <span class="badge meh">~ Partly</span>
-        <h3>Screen recording</h3>
-        <p>Browser blocks are easy to bypass with any desktop recorder.</p>
-      </div>
-      <div class="card no rv" style="--d:4">
-        <span class="badge no">✕ Impossible</span>
-        <h3>A phone at the screen</h3>
-        <p>No software can see the camera in someone's hand.</p>
-      </div>
-    </div>
-    <p class="punch rv" style="--d:6">So Vanta doesn't try to stop the leak. <em>It traces it.</em></p>
-  </section>
+<main class="deck">
+<div class="stage-wrap" id="stage">
 
-  <!-- 3 · Idea -->
-  <section class="slide" data-hook="idea">
-    <div class="kicker rv"><b>02</b>The idea</div>
-    <h2 class="display rv" style="--d:1">Same lecture. <em>Different bytes.</em></h2>
-    <div class="idea">
-      <div class="player rv" style="--d:2">
-        <div class="screen">
-          <span class="tag">720p · HLS</span>
-          <div class="t">Lecture 4<br>Async I/O in Python</div>
-          <div class="l" style="width:78%;margin-top:26px"></div>
-          <div class="l" style="width:64%"></div>
-          <div class="l" style="width:70%"></div>
+<!-- ======================================================================
+     SLIDE 01 · COPERTINA (Obsidian scuro)
+     ====================================================================== -->
+<section class="slide dark" data-tag="Copertina" data-title="Vanta Learn: Watermarking forense">
+  <header class="slide-head">
+    <div class="slide-tag">
+      <span class="slide-num">01</span>
+      <span>Tesina di Tecnologie Web · A.A. 2025/26</span>
+    </div>
+    <div class="brand-mini">
+      <svg width="22" height="22" style="color:var(--dark-indigo)"><use href="#vanta-logo"/></svg>
+      <span>vanta</span><span class="learn">learn</span>
+    </div>
+  </header>
+
+  <div class="slide-body cover-body">
+    <div class="cover-grid">
+      <div>
+        <div class="cover-brand" style="margin-bottom:22px">
+          <svg width="46" height="46" style="color:var(--dark-indigo)"><use href="#vanta-logo"/></svg>
+          <span class="mono" style="font-size:13px;font-weight:600;letter-spacing:0.12em;text-transform:uppercase;color:var(--dark-muted)">Tesina di Tecnologie Web</span>
         </div>
-        <div class="pbar"><span>▶</span><div class="track"><div class="fill" id="ideaFill"></div></div><span id="ideaTime">0:00</span></div>
+
+        <h1 class="cover-h1" style="font-size:78px;margin-bottom:20px">Vanta <em>Learn</em></h1>
+        <p style="font-size:25px;font-weight:500;line-height:1.38;color:var(--dark-ink);max-width:640px;letter-spacing:-0.015em">
+          Piattaforma di e-learning con watermarking forense per la protezione dei contenuti video.
+        </p>
+
+        <div class="cover-meta" style="margin-top:52px">
+          <div>
+            <div class="meta-label">Autore</div>
+            <div class="meta-val">Kyrollos Emad</div>
+          </div>
+          <div>
+            <div class="meta-label">Insegnamento</div>
+            <div class="meta-val">Tecnologie Web · A.A. 2025/26</div>
+          </div>
+          <div>
+            <div class="meta-label">Repository</div>
+            <div class="meta-val mono" style="font-size:14px;color:var(--dark-teal)">github.com/Skiroll5/Vanta</div>
+          </div>
+        </div>
       </div>
+
+      <!-- Indice sintetico: orienta senza anticipare i dettagli tecnici -->
+      <div class="cover-panel" style="padding:30px 32px">
+        <div class="cover-panel-head" style="margin-bottom:18px">
+          <span class="mono" style="font-size:12px;font-weight:700;color:var(--dark-ink);letter-spacing:0.08em">STRUTTURA DELLA PRESENTAZIONE</span>
+          <span class="mono" style="font-size:11.5px;color:var(--dark-faint)">14 SLIDE</span>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:14px">
+          <div style="display:grid;grid-template-columns:46px 1fr;gap:14px;align-items:start;padding-bottom:14px;border-bottom:1px solid var(--dark-border)">
+            <span class="mono" style="font-size:12px;font-weight:700;color:var(--dark-indigo);padding-top:2px">02–05</span>
+            <div>
+              <div style="font-size:15.5px;font-weight:700;color:var(--dark-ink)">Problema, soluzione e attori</div>
+              <div style="font-size:13px;color:var(--dark-muted);margin-top:2px">Il contesto, le possibili soluzioni, la proposta e i casi d'uso</div>
+            </div>
+          </div>
+
+          <div style="display:grid;grid-template-columns:46px 1fr;gap:14px;align-items:start;padding-bottom:14px;border-bottom:1px solid var(--dark-border)">
+            <span class="mono" style="font-size:12px;font-weight:700;color:var(--dark-indigo);padding-top:2px">06–10</span>
+            <div>
+              <div style="font-size:15.5px;font-weight:700;color:var(--dark-ink)">Architettura e funzionamento</div>
+              <div style="font-size:13px;color:var(--dark-muted);margin-top:2px">Stack tecnologico, architettura di sistema, elaborazione e streaming</div>
+            </div>
+          </div>
+
+          <div style="display:grid;grid-template-columns:46px 1fr;gap:14px;align-items:start;padding-bottom:14px;border-bottom:1px solid var(--dark-border)">
+            <span class="mono" style="font-size:12px;font-weight:700;color:var(--dark-teal);padding-top:2px">11–12</span>
+            <div>
+              <div style="font-size:15.5px;font-weight:700;color:var(--dark-ink)">Codice e database</div>
+              <div style="font-size:13px;color:var(--dark-muted);margin-top:2px">Struttura del repository e progettazione del database</div>
+            </div>
+          </div>
+
+          <div style="display:grid;grid-template-columns:46px 1fr;gap:14px;align-items:start">
+            <span class="mono" style="font-size:12px;font-weight:700;color:var(--dark-teal);padding-top:2px">13–14</span>
+            <div>
+              <div style="font-size:15.5px;font-weight:700;color:var(--dark-ink)">Limiti e conclusione</div>
+              <div style="font-size:13px;color:var(--dark-muted);margin-top:2px">Limiti attuali del sistema e repository del progetto</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer class="slide-foot">
+    <div class="takeaway">
+      <span class="takeaway-dot"></span>
+      <span>Tesina di Tecnologie Web · A.A. 2025/26</span>
+    </div>
+    <div class="wm-ribbon"></div>
+  </footer>
+</section>
+
+<!-- ======================================================================
+     SLIDE 02 · IL PROBLEMA
+     ====================================================================== -->
+<section class="slide" data-tag="Il Problema" data-title="Perché l'accesso al video permette sempre di copiarlo">
+  <header class="slide-head">
+    <div class="slide-tag">
+      <span class="slide-num">02</span>
+      <span>Il Problema</span>
+    </div>
+    <div class="brand-mini">
+      <svg width="20" height="20" style="color:var(--indigo)"><use href="#vanta-logo"/></svg>
+      <span>vanta</span><span class="learn">learn</span>
+    </div>
+  </header>
+
+  <div class="slide-body">
+    <div class="title-row" style="margin-bottom:28px">
+      <h2 class="slide-title">Il problema della condivisione non autorizzata.</h2>
+      <p class="slide-sub">In una piattaforma e-learning, se un utente ha legittimo accesso a un video, con un po' di impegno riuscirà comunque a ottenerne una copia.</p>
+    </div>
+
+    <div style="display:grid;grid-template-columns:0.95fr 1.05fr;gap:42px;flex:1;min-height:0;align-items:center">
+      <!-- Sinistra: lo scenario concreto del problema -->
+      <div style="background:#111322;color:#f5f6fb;border-radius:18px;padding:34px 36px;border:1px solid #242840;display:flex;flex-direction:column;gap:24px;box-shadow:0 18px 44px rgba(17,19,34,0.14)">
+        <div style="display:flex;align-items:center;justify-content:space-between">
+          <span class="mono" style="font-size:11.5px;font-weight:700;color:#f87171;letter-spacing:0.1em">UNO SCENARIO REALE</span>
+          <span class="mono" style="font-size:11.5px;color:#8690b0">LEAK VIDEO</span>
+        </div>
+
+        <div style="display:flex;align-items:center;gap:18px;padding:18px 20px;border-radius:12px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.09)">
+          <div class="play-badge" style="width:52px;height:52px">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="#f87171"><path d="M8 5v14l11-7z"/></svg>
+          </div>
+          <div>
+            <div class="mono" style="font-size:19px;font-weight:700;color:#ffffff">lezione4_tecweb.mp4</div>
+            <div style="font-size:13.5px;color:#9aa2be;margin-top:4px">Registrazione dello schermo diffusa fuori dalla piattaforma</div>
+          </div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
+          <div style="padding:14px 16px;border-radius:10px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08)">
+            <div class="mono" style="font-size:28px;font-weight:800;color:#ffffff;line-height:1">120</div>
+            <div style="font-size:13px;color:#9aa2be;margin-top:6px">studenti autorizzati hanno visto lo stesso video</div>
+          </div>
+          <div style="padding:14px 16px;border-radius:10px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08)">
+            <div class="mono" style="font-size:28px;font-weight:800;color:#f87171;line-height:1">0</div>
+            <div style="font-size:13px;color:#9aa2be;margin-top:6px">indizi nel file su quale account l'abbia registrata</div>
+          </div>
+        </div>
+
+        <div style="padding-top:18px;border-top:1px solid rgba(255,255,255,0.1);font-size:20px;font-weight:700;color:#ffffff;letter-spacing:-0.015em">
+          Da quale account proviene questa copia?
+        </div>
+      </div>
+
+      <!-- Destra: perché le difese tradizionali non chiudono il problema -->
+      <div style="display:flex;flex-direction:column;justify-content:center">
+        <div class="mono" style="font-size:12px;font-weight:700;color:var(--indigo);letter-spacing:0.1em;margin-bottom:20px">PERCHÉ NON SI RIESCE A IMPEDIRE LA COPIA</div>
+
+        <div style="display:flex;flex-direction:column">
+          <div style="display:grid;grid-template-columns:46px 1fr;gap:18px;padding:22px 0;border-top:1px solid var(--border)">
+            <span class="mono" style="font-size:15px;font-weight:800;color:var(--indigo);padding-top:2px">01</span>
+            <div>
+              <h3 style="font-size:19px;font-weight:700;color:var(--ink);margin-bottom:6px">Ostacolare il download alza solo l'attrito</h3>
+              <p style="font-size:15px;line-height:1.5;color:var(--muted)">Autenticazione, link temporanei e streaming segmentato (HLS) bloccano il salvataggio diretto del file, ma non impediscono di catturare ciò che viene riprodotto.</p>
+            </div>
+          </div>
+
+          <div style="display:grid;grid-template-columns:46px 1fr;gap:18px;padding:22px 0;border-top:1px solid var(--border)">
+            <span class="mono" style="font-size:15px;font-weight:800;color:var(--indigo);padding-top:2px">02</span>
+            <div>
+              <h3 style="font-size:19px;font-weight:700;color:var(--ink);margin-bottom:6px">Il DRM è costoso e comunque aggirabile</h3>
+              <p style="font-size:15px;line-height:1.5;color:var(--muted)">Richiede servizi e licenze Multi-DRM a pagamento (Widevine per Chrome, FairPlay per Safari, PlayReady per Edge) e non impedisce comunque cattura schermo, HDMI o riprese con smartphone.</p>
+            </div>
+          </div>
+
+          <div style="display:grid;grid-template-columns:46px 1fr;gap:18px;padding:22px 0;border-top:1px solid var(--border);border-bottom:1px solid var(--border)">
+            <span class="mono" style="font-size:15px;font-weight:800;color:var(--crimson);padding-top:2px">03</span>
+            <div>
+              <h3 style="font-size:19px;font-weight:700;color:var(--ink);margin-bottom:6px">Ogni fotogramma arriva comunque sullo schermo</h3>
+              <p style="font-size:15px;line-height:1.5;color:var(--muted)">Per mostrare la lezione all'utente autorizzato, il player deve decodificarla: una volta visibile a schermo, nessuno strumento software può impedirne la registrazione.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer class="slide-foot">
+    <div class="takeaway">
+      <span class="takeaway-dot"></span>
+      <span>Impedire a un utente autorizzato di copiare un video è impraticabile: il problema reale è capire da chi proviene la fuga.</span>
+    </div>
+    <div class="wm-ribbon"></div>
+  </footer>
+</section>
+
+<!-- ======================================================================
+     SLIDE 03 · UNA POSSIBILE SOLUZIONE (Approccio diretto e limite)
+     ====================================================================== -->
+<section class="slide" data-tag="Una Possibile Soluzione" data-title="Watermarking individuale e perché non scala">
+  <header class="slide-head">
+    <div class="slide-tag">
+      <span class="slide-num">03</span>
+      <span>Una Possibile Soluzione</span>
+    </div>
+    <div class="brand-mini">
+      <svg width="20" height="20" style="color:var(--indigo)"><use href="#vanta-logo"/></svg>
+      <span>vanta</span><span class="learn">learn</span>
+    </div>
+  </header>
+
+  <div class="slide-body">
+    <div class="title-row" style="margin-bottom:28px">
+      <h2 class="slide-title">Una prima idea: una copia marcata per ogni studente.</h2>
+      <p class="slide-sub">Inserire un watermark invisibile personale in ogni copia risolve la tracciabilità, ma in pratica non scala.</p>
+    </div>
+
+    <div class="content" style="justify-content:center;gap:48px">
+      <!-- Equazione pulita, simmetrica e centrata -->
+      <div style="background:#ffffff;border:1px solid var(--border-strong);border-radius:16px;padding:38px 44px;box-shadow:0 12px 32px rgba(15,23,42,0.04)">
+        <div style="display:grid;grid-template-columns:1fr 60px 1fr 60px 1.35fr;align-items:center;text-align:center">
+          <div>
+            <div class="mono" style="font-size:64px;font-weight:800;line-height:1;color:var(--ink);letter-spacing:-0.04em">120</div>
+            <div style="font-size:15px;color:var(--muted);margin-top:10px">studenti iscritti</div>
+          </div>
+
+          <div class="mono" style="font-size:34px;font-weight:600;color:var(--faint)">×</div>
+
+          <div>
+            <div class="mono" style="font-size:64px;font-weight:800;line-height:1;color:var(--ink);letter-spacing:-0.04em">20</div>
+            <div style="font-size:15px;color:var(--muted);margin-top:10px">lezioni del corso</div>
+          </div>
+
+          <div class="mono" style="font-size:34px;font-weight:600;color:var(--faint)">=</div>
+
+          <div style="padding:18px 24px;border-radius:12px;background:var(--crimson-soft);border:1px solid var(--crimson-border)">
+            <div class="mono" style="font-size:64px;font-weight:800;line-height:1;color:var(--crimson);letter-spacing:-0.04em">2.400</div>
+            <div style="font-size:15px;color:var(--ink-2);font-weight:600;margin-top:10px">codifiche GPU e copie video</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tre limiti secchi, senza paragrafi pesanti -->
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:40px;padding-top:24px;border-top:1px solid var(--border)">
+        <div>
+          <div class="mono" style="font-size:11.5px;font-weight:700;color:var(--crimson);letter-spacing:0.08em">01 · COSTO GPU · O(N × L)</div>
+          <div style="font-size:18px;font-weight:700;color:var(--ink);margin-top:8px">Codifica per ogni studente</div>
+          <div style="font-size:14.5px;color:var(--muted);margin-top:5px;line-height:1.45">Tempi e costi GPU crescono linearmente con il numero di iscritti.</div>
+        </div>
+
+        <div>
+          <div class="mono" style="font-size:11.5px;font-weight:700;color:var(--crimson);letter-spacing:0.08em">02 · STORAGE</div>
+          <div style="font-size:18px;font-weight:700;color:var(--ink);margin-top:8px">Centinaia di copie complete</div>
+          <div style="font-size:14.5px;color:var(--muted);margin-top:5px;line-height:1.45">Ogni studente occupa spazio intero su S3 per lo stesso video.</div>
+        </div>
+
+        <div>
+          <div class="mono" style="font-size:11.5px;font-weight:700;color:var(--crimson);letter-spacing:0.08em">03 · NUOVI ISCRITTI</div>
+          <div style="font-size:18px;font-weight:700;color:var(--ink);margin-top:8px">Attesa ad ogni ingresso</div>
+          <div style="font-size:14.5px;color:var(--muted);margin-top:5px;line-height:1.45">Chi si iscrive a corso avviato deve attendere la generazione delle copie.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer class="slide-foot">
+    <div class="takeaway">
+      <span class="takeaway-dot"></span>
+      <span>Una copia marcata per ogni utente risolve la tracciabilità, ma tempi GPU e storage crescono linearmente con il numero di studenti.</span>
+    </div>
+    <div class="wm-ribbon"></div>
+  </footer>
+</section>
+
+<!-- ======================================================================
+     SLIDE 04 · LA SOLUZIONE DI VANTA (Watermarking A/B)
+     ====================================================================== -->
+<section class="slide" data-tag="La Soluzione di Vanta" data-title="Watermarking A/B a costo costante">
+  <header class="slide-head">
+    <div class="slide-tag">
+      <span class="slide-num">04</span>
+      <span>La Soluzione di Vanta · Watermarking A/B</span>
+    </div>
+    <div class="brand-mini">
+      <svg width="20" height="20" style="color:var(--indigo)"><use href="#vanta-logo"/></svg>
+      <span>vanta</span><span class="learn">learn</span>
+    </div>
+  </header>
+
+  <div class="slide-body">
+    <div class="title-row" style="margin-bottom:16px">
+      <h2 class="slide-title">Uno stream unico per ogni studente, con due sole varianti.</h2>
+      <p class="slide-sub">Ogni segmento da 2 secondi è marcato in versione A o B: il server li combina al volo secondo il codice dello spettatore.</p>
+    </div>
+
+    <div class="content" style="justify-content:flex-start;gap:24px">
+      <!-- Numeri in alto: tipografia pulita separata da filetti sottili (niente card pesanti) -->
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;padding:0">
+        <div style="padding-right:32px">
+          <div style="display:flex;align-items:baseline;gap:12px">
+            <span class="mono" style="font-size:48px;font-weight:800;line-height:1;color:var(--teal);letter-spacing:-0.04em">40</span>
+            <span class="mono" style="font-size:16px;color:var(--faint);text-decoration:line-through">2.400</span>
+          </div>
+          <div style="font-size:15px;font-weight:700;color:var(--ink);margin-top:8px">Codifiche GPU totali</div>
+          <div style="font-size:13.5px;color:var(--muted);margin-top:2px">2 varianti per lezione, costo fisso O(2 × L)</div>
+        </div>
+
+        <div style="padding:0 32px;border-left:1px solid var(--border)">
+          <div class="mono" style="font-size:48px;font-weight:800;line-height:1;color:var(--ink);letter-spacing:-0.04em">1 riga</div>
+          <div style="font-size:15px;font-weight:700;color:var(--ink);margin-top:8px">Per ogni nuovo iscritto</div>
+          <div style="font-size:13.5px;color:var(--muted);margin-top:2px">Nel database, senza alcuna ricodifica GPU</div>
+        </div>
+
+        <div style="padding-left:32px;border-left:1px solid var(--border)">
+          <div class="mono" style="font-size:48px;font-weight:800;line-height:1;color:var(--indigo);letter-spacing:-0.04em">65.536</div>
+          <div style="font-size:15px;font-weight:700;color:var(--ink);margin-top:8px">Sequenze teoriche (2<sup>16</sup>)</div>
+          <div style="font-size:13.5px;color:var(--muted);margin-top:2px">Filtrate per tollerare errori di lettura</div>
+        </div>
+      </div>
+
+      <!-- Schema A/B pulito su fondo chiaro -->
+      <div class="ab-demo-panel" style="margin-top:0;padding:26px 30px;gap:14px">
+        <div class="ab-row">
+          <div class="mono" style="font-size:11px;font-weight:700;color:var(--faint);letter-spacing:0.08em">SEGMENTO · 2 s</div>
+          <div style="display:grid;grid-template-columns:repeat(16,1fr);gap:5px;text-align:center;font-family:var(--mono);font-size:11px;font-weight:600;color:var(--faint)">
+            <span>00</span><span>01</span><span>02</span><span>03</span><span>04</span><span>05</span><span>06</span><span>07</span>
+            <span>08</span><span>09</span><span>10</span><span>11</span><span>12</span><span>13</span><span>14</span><span>15</span>
+          </div>
+        </div>
+
+        <div class="ab-row">
+          <div class="ab-label"><b>Copia A</b><span>su S3 · bit 0</span></div>
+          <div class="ab-cells ghost" data-ab-code="AAAAAAAAAAAAAAAA"></div>
+        </div>
+        <div class="ab-row">
+          <div class="ab-label"><b>Copia B</b><span>su S3 · bit 1</span></div>
+          <div class="ab-cells ghost" data-ab-code="BBBBBBBBBBBBBBBB"></div>
+        </div>
+
+        <div style="display:flex;align-items:center;gap:16px;margin:4px 0">
+          <div style="flex:1;height:1px;background:var(--border)"></div>
+          <span class="mono" style="font-size:11.5px;font-weight:700;color:var(--indigo);letter-spacing:0.06em">↓ SCELTA LATO SERVER PER OGNI SPETTATORE (CICLO 32 s) ↓</span>
+          <div style="flex:1;height:1px;background:var(--border)"></div>
+        </div>
+
+        <div class="ab-row">
+          <div class="ab-label"><b>Stream di Claudio</b><span>codice personale</span></div>
+          <div class="ab-cells teal-b" data-ab-code="AAAABBABAABAABBA"></div>
+        </div>
+        <div class="ab-row">
+          <div class="ab-label"><b>Stream di Kyrollos</b><span>10 / 16 diversi</span></div>
+          <div class="ab-cells" data-ab-code="BAABAABAABABABBB"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer class="slide-foot">
+    <div class="takeaway">
+      <span class="takeaway-dot"></span>
+      <span>Due sole varianti pre-codificate per segmento generano 2<sup>16</sup> (65.536) combinazioni teoriche mantenendo fisso il costo di codifica.</span>
+    </div>
+    <div class="wm-ribbon"></div>
+  </footer>
+</section>
+
+<!-- ======================================================================
+     SLIDE 04 · ATTORI E CASI D'USO (UML)
+     ====================================================================== -->
+<section class="slide" data-tag="Attori e Casi d'Uso" data-title="Diagramma UML dei Casi d'Uso e gerarchia ruoli">
+  <header class="slide-head">
+    <div class="slide-tag">
+      <span class="slide-num">05</span>
+      <span>Attori e Casi d'Uso · UML</span>
+    </div>
+    <div class="brand-mini">
+      <svg width="20" height="20" style="color:var(--indigo)"><use href="#vanta-logo"/></svg>
+      <span>vanta</span><span class="learn">learn</span>
+    </div>
+  </header>
+
+  <div class="slide-body">
+    <div class="title-row">
+      <h2 class="slide-title">Tre ruoli utente, confini netti, un sistema GPU esterno.</h2>
+      <p class="slide-sub">La gerarchia dei ruoli mantiene chiari i permessi applicativi, mentre le operazioni multimediali pesanti vengono delegate a servizi interni inclusi.</p>
+    </div>
+
+    <div class="diagram-frame" style="flex:1;padding:18px 24px">
+      <svg id="svg-uml" viewBox="0 0 1320 550" preserveAspectRatio="xMidYMid meet"></svg>
+    </div>
+  </div>
+
+  <footer class="slide-foot">
+    <div class="takeaway">
+      <span class="takeaway-dot"></span>
+      <span>Admin generalizza Docente, mentre streaming A/B, embedding e analisi forense sono incapsulati come flussi «include» di sistema.</span>
+    </div>
+    <div class="wm-ribbon"></div>
+  </footer>
+</section>
+
+<!-- ======================================================================
+     SLIDE 06 · STACK TECNOLOGICO PER LIVELLO
+     ====================================================================== -->
+<section class="slide" data-tag="Stack Tecnologico" data-title="Scelte tecnologiche sui sei livelli applicativi">
+  <header class="slide-head">
+    <div class="slide-tag">
+      <span class="slide-num">06</span>
+      <span>Stack Tecnologico per Livello</span>
+    </div>
+    <div class="brand-mini">
+      <svg width="20" height="20" style="color:var(--indigo)"><use href="#vanta-logo"/></svg>
+      <span>vanta</span><span class="learn">learn</span>
+    </div>
+  </header>
+
+  <div class="slide-body">
+    <div class="title-row">
+      <h2 class="slide-title">Stack tecnologico del sistema.</h2>
+      <p class="slide-sub">Le tecnologie adottate nei sei livelli applicativi e il ruolo di ciascuna.</p>
+    </div>
+
+    <div class="content" style="justify-content:center">
+      <table class="stack-table">
+        <thead>
+          <tr>
+            <th>Livello</th>
+            <th>Tecnologie</th>
+            <th>Motivazione progettuale</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><span class="layer-dot" style="background:#4f46e5"></span>Frontend</td>
+            <td>React 19 · TypeScript 7 · Vite 8 · React Router 8 · Tailwind CSS 4 · shadcn/ui · hls.js · nginx</td>
+            <td>SPA tipizzata; <span class="code-chip">hls.js</span> riproduce HLS su ogni browser con overlay canvas anti-manomissione.</td>
+          </tr>
+          <tr>
+            <td><span class="layer-dot" style="background:#6366f1"></span>Backend API</td>
+            <td>Python 3.12 · FastAPI · SQLAlchemy 2 (async) + asyncpg · Alembic · PyJWT · bcrypt · aio-pika · boto3 · NumPy</td>
+            <td>I/O non bloccante per servire i segmenti HLS e calcolare il verdetto forense.</td>
+          </tr>
+          <tr>
+            <td><span class="layer-dot" style="background:#0d8a7e"></span>Video e AI</td>
+            <td>Modal (NVIDIA T4) · Meta VideoSeal &amp; AudioSeal · PyTorch · FFmpeg (H.264 / AAC, HLS MPEG-TS)</td>
+            <td>Watermark video+audio resistenti a ricodifica e screen recording; pesi pre-caricati nell'immagine (~7 s boot).</td>
+          </tr>
+          <tr>
+            <td><span class="layer-dot" style="background:#c26d0a"></span>Dati e Messaggi</td>
+            <td>PostgreSQL 17 · RabbitMQ 4 (code quorum, DLX) · SeaweedFS (API S3)</td>
+            <td>Database relazionale per utenti, corsi e indagini; code affidabili per i job GPU; storage S3 per i video.</td>
+          </tr>
+          <tr>
+            <td><span class="layer-dot" style="background:#334155"></span>Infrastruttura</td>
+            <td>Docker Compose · nginx · Caddy (TLS automatico sul VPS)</td>
+            <td>Orchestrazione dei servizi containerizzati; reverse proxy e endpoint S3 HTTPS sul VPS per Modal.</td>
+          </tr>
+          <tr>
+            <td><span class="layer-dot" style="background:#0284c7"></span>Osservabilità</td>
+            <td>Grafana 13 · Loki · Grafana Alloy</td>
+            <td>Log JSON strutturati correlati per <span class="code-chip">video_id</span> / <span class="code-chip">case_id</span> con dashboard preconfigurata.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <footer class="slide-foot">
+    <div class="takeaway">
+      <span class="takeaway-dot"></span>
+      <span>Python asincrono, watermarking neurale video+audio, code quorum e storage S3 compongono uno stack coerente con lo streaming.</span>
+    </div>
+    <div class="wm-ribbon"></div>
+  </footer>
+</section>
+
+<!-- ======================================================================
+     SLIDE 07 · ARCHITETTURA DI SISTEMA
+     ====================================================================== -->
+<section class="slide" data-tag="Architettura" data-title="Architettura a livelli e separazione piano dati/controllo">
+  <header class="slide-head">
+    <div class="slide-tag">
+      <span class="slide-num">07</span>
+      <span>Architettura di Sistema</span>
+    </div>
+    <div class="brand-mini">
+      <svg width="20" height="20" style="color:var(--indigo)"><use href="#vanta-logo"/></svg>
+      <span>vanta</span><span class="learn">learn</span>
+    </div>
+  </header>
+
+  <div class="slide-body">
+    <div class="title-row" style="margin-bottom:18px">
+      <h2 class="slide-title">Architettura del sistema: servizi locali e GPU serverless.</h2>
+      <p class="slide-sub">I servizi applicativi girano in Docker Compose; i container Modal elaborano i video leggendo e scrivendo direttamente su SeaweedFS (S3).</p>
+    </div>
+
+    <div class="diagram-frame" style="flex:1;padding:18px 22px">
+      <svg id="svg-arch" viewBox="0 0 1485 406" preserveAspectRatio="xMidYMid meet"></svg>
+    </div>
+  </div>
+
+  <footer class="slide-foot">
+    <div class="takeaway">
+      <span class="takeaway-dot"></span>
+      <span>Messaggi di controllo su RabbitMQ, trasferimento video diretto su S3 e segreti confinati esclusivamente in FastAPI.</span>
+    </div>
+    <div class="wm-ribbon"></div>
+  </footer>
+</section>
+
+<!-- ======================================================================
+     SLIDE 08 · FLUSSO DI UPLOAD E INGESTIONE (Sequence Diagram)
+     ====================================================================== -->
+<section class="slide" data-tag="Flusso di Upload" data-title="Ingestione asincrona con RabbitMQ, Worker e Modal GPU">
+  <header class="slide-head">
+    <div class="slide-tag">
+      <span class="slide-num">08</span>
+      <span>Flusso di Upload e Ingestione</span>
+    </div>
+    <div class="brand-mini">
+      <svg width="20" height="20" style="color:var(--indigo)"><use href="#vanta-logo"/></svg>
+      <span>vanta</span><span class="learn">learn</span>
+    </div>
+  </header>
+
+  <div class="slide-body">
+    <div class="title-row" style="margin-bottom:18px">
+      <h2 class="slide-title">Flusso di caricamento ed elaborazione di una lezione.</h2>
+      <p class="slide-sub">FastAPI salva il file originale e pubblica il job su RabbitMQ; worker e Modal (4× T4) producono in background i segmenti A e B.</p>
+    </div>
+
+    <div class="diagram-frame" style="flex:1;padding:18px 24px">
+      <svg id="svg-seq" viewBox="0 0 1490 534" preserveAspectRatio="xMidYMid meet"></svg>
+    </div>
+  </div>
+
+  <footer class="slide-foot">
+    <div class="takeaway">
+      <span class="takeaway-dot"></span>
+      <span>L'HTTP risponde subito con 201 Created: RabbitMQ disaccoppia upload, avanzamento in tempo reale ed elaborazione GPU.</span>
+    </div>
+    <div class="wm-ribbon"></div>
+  </footer>
+</section>
+
+<!-- ======================================================================
+     SLIDE 09 · COSTRUZIONE DEL WATERMARK (16 bit, posizionamento, ripetizione)
+     ====================================================================== -->
+<section class="slide" data-tag="Costruzione Watermark" data-title="Struttura a 16 bit, posizionamento e ripetizione">
+  <header class="slide-head">
+    <div class="slide-tag">
+      <span class="slide-num">09</span>
+      <span>Costruzione del Watermark · 16 Bit e Ripetizione</span>
+    </div>
+    <div class="brand-mini">
+      <svg width="20" height="20" style="color:var(--indigo)"><use href="#vanta-logo"/></svg>
+      <span>vanta</span><span class="learn">learn</span>
+    </div>
+  </header>
+
+  <div class="slide-body">
+    <div class="title-row" style="margin-bottom:24px">
+      <h2 class="slide-title">Struttura del watermark: 16 bit per segmento.</h2>
+      <p class="slide-sub">Ogni segmento da 2 secondi contiene un pacchetto di 16 bit su video e audio, resistente a tagli e compressione.</p>
+    </div>
+
+    <div class="content" style="justify-content:center;gap:52px">
+      <!-- Sequenza diretta di 16 bit (nessuna card esterna) -->
       <div>
-        <div class="rows rv" style="--d:3" id="ideaRows"></div>
-        <div class="axis rv" style="--d:3"><div></div><div class="strip" id="ideaAxis"></div></div>
-        <p class="caption rv" style="--d:4">Every 2-second segment is encoded twice, <b>A</b> and <b>B</b>, which look identical.
-          Each student gets their own A/B sequence, and <b>that sequence is their code.</b><br>
-          <span class="mono" id="ideaNow" style="font-size:16px;color:var(--text)"></span></p>
+        <div style="display:grid;grid-template-columns:4fr 4fr 3fr 5fr;gap:22px;font-family:var(--mono)">
+          <!-- POSIZIONE (4 bit) -->
+          <div>
+            <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center;font-size:11px;color:var(--faint);margin-bottom:6px">
+              <span>0</span><span>1</span><span>2</span><span>3</span>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px">
+              <div style="height:78px;border-radius:10px;background:#eef8ff;border:1.5px solid #7dd3fc;display:grid;place-items:center;font-size:28px;font-weight:800;color:#0c4a6e">0</div>
+              <div style="height:78px;border-radius:10px;background:#eef8ff;border:1.5px solid #7dd3fc;display:grid;place-items:center;font-size:28px;font-weight:800;color:#0c4a6e">1</div>
+              <div style="height:78px;border-radius:10px;background:#eef8ff;border:1.5px solid #7dd3fc;display:grid;place-items:center;font-size:28px;font-weight:800;color:#0c4a6e">1</div>
+              <div style="height:78px;border-radius:10px;background:#eef8ff;border:1.5px solid #7dd3fc;display:grid;place-items:center;font-size:28px;font-weight:800;color:#0c4a6e">1</div>
+            </div>
+            <div style="height:10px;margin:10px 8px 10px;border-left:1.5px solid #38bdf8;border-right:1.5px solid #38bdf8;border-bottom:1.5px solid #38bdf8;border-radius:0 0 4px 4px"></div>
+            <div style="text-align:center">
+              <div style="font-size:12.5px;font-weight:800;color:#0284c7;letter-spacing:0.06em">POSIZIONE · 4 BIT</div>
+              <div style="font-family:var(--sans);font-size:14px;color:var(--muted);margin-top:4px">segmento % 16 (0–15)</div>
+            </div>
+          </div>
+
+          <!-- TAG VIDEO (4 bit) -->
+          <div>
+            <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center;font-size:11px;color:var(--faint);margin-bottom:6px">
+              <span>4</span><span>5</span><span>6</span><span>7</span>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px">
+              <div style="height:78px;border-radius:10px;background:var(--indigo-soft);border:1.5px solid var(--indigo-border);display:grid;place-items:center;font-size:28px;font-weight:800;color:#2e2788">1</div>
+              <div style="height:78px;border-radius:10px;background:var(--indigo-soft);border:1.5px solid var(--indigo-border);display:grid;place-items:center;font-size:28px;font-weight:800;color:#2e2788">0</div>
+              <div style="height:78px;border-radius:10px;background:var(--indigo-soft);border:1.5px solid var(--indigo-border);display:grid;place-items:center;font-size:28px;font-weight:800;color:#2e2788">1</div>
+              <div style="height:78px;border-radius:10px;background:var(--indigo-soft);border:1.5px solid var(--indigo-border);display:grid;place-items:center;font-size:28px;font-weight:800;color:#2e2788">1</div>
+            </div>
+            <div style="height:10px;margin:10px 8px 10px;border-left:1.5px solid #a5b4fc;border-right:1.5px solid #a5b4fc;border-bottom:1.5px solid #a5b4fc;border-radius:0 0 4px 4px"></div>
+            <div style="text-align:center">
+              <div style="font-size:12.5px;font-weight:800;color:var(--indigo);letter-spacing:0.06em">TAG VIDEO · 4 BIT</div>
+              <div style="font-family:var(--sans);font-size:14px;color:var(--muted);margin-top:4px">gruppo lezione (0–15)</div>
+            </div>
+          </div>
+
+          <!-- CRC-3 (3 bit) -->
+          <div>
+            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;text-align:center;font-size:11px;color:var(--faint);margin-bottom:6px">
+              <span>8</span><span>9</span><span>10</span>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px">
+              <div style="height:78px;border-radius:10px;background:var(--amber-soft);border:1.5px solid var(--amber-border);display:grid;place-items:center;font-size:28px;font-weight:800;color:#92400e">1</div>
+              <div style="height:78px;border-radius:10px;background:var(--amber-soft);border:1.5px solid var(--amber-border);display:grid;place-items:center;font-size:28px;font-weight:800;color:#92400e">1</div>
+              <div style="height:78px;border-radius:10px;background:var(--amber-soft);border:1.5px solid var(--amber-border);display:grid;place-items:center;font-size:28px;font-weight:800;color:#92400e">1</div>
+            </div>
+            <div style="height:10px;margin:10px 8px 10px;border-left:1.5px solid #fbbf24;border-right:1.5px solid #fbbf24;border-bottom:1.5px solid #fbbf24;border-radius:0 0 4px 4px"></div>
+            <div style="text-align:center">
+              <div style="font-size:12.5px;font-weight:800;color:var(--amber);letter-spacing:0.06em">CRC-3 · 3 BIT</div>
+              <div style="font-family:var(--sans);font-size:14px;color:var(--muted);margin-top:4px">controllo errori</div>
+            </div>
+          </div>
+
+          <!-- VARIANTE (5 bit) -->
+          <div>
+            <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:6px;text-align:center;font-size:11px;color:var(--faint);margin-bottom:6px">
+              <span>11</span><span>12</span><span>13</span><span>14</span><span>15</span>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:6px">
+              <div style="height:78px;border-radius:10px;background:var(--teal);border:1.5px solid var(--teal-dark);display:grid;place-items:center;font-size:28px;font-weight:800;color:#ffffff">1</div>
+              <div style="height:78px;border-radius:10px;background:var(--teal);border:1.5px solid var(--teal-dark);display:grid;place-items:center;font-size:28px;font-weight:800;color:#ffffff">1</div>
+              <div style="height:78px;border-radius:10px;background:var(--teal);border:1.5px solid var(--teal-dark);display:grid;place-items:center;font-size:28px;font-weight:800;color:#ffffff">1</div>
+              <div style="height:78px;border-radius:10px;background:var(--teal);border:1.5px solid var(--teal-dark);display:grid;place-items:center;font-size:28px;font-weight:800;color:#ffffff">1</div>
+              <div style="height:78px;border-radius:10px;background:var(--teal);border:1.5px solid var(--teal-dark);display:grid;place-items:center;font-size:28px;font-weight:800;color:#ffffff">1</div>
+            </div>
+            <div style="height:10px;margin:10px 8px 10px;border-left:1.5px solid var(--teal);border-right:1.5px solid var(--teal);border-bottom:1.5px solid var(--teal);border-radius:0 0 4px 4px"></div>
+            <div style="text-align:center">
+              <div style="font-size:12.5px;font-weight:800;color:var(--teal);letter-spacing:0.06em">VARIANTE · 5 BIT</div>
+              <div style="font-family:var(--sans);font-size:14px;color:var(--muted);margin-top:4px">00000 = A · 11111 = B</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Come viene scritto e ripetuto: tre tracce allineate, visive e leggere -->
+      <div style="display:flex;flex-direction:column;gap:14px;padding-top:24px;border-top:1px solid var(--border)">
+        <!-- Traccia 1: VideoSeal 256 bit = 16 x 16 -->
+        <div style="display:grid;grid-template-columns:195px 1fr 220px;align-items:center;gap:22px">
+          <div>
+            <div style="font-size:14.5px;font-weight:700;color:var(--indigo)">VideoSeal</div>
+            <div class="mono" style="font-size:11px;color:var(--faint)">256 bit · fotogrammi</div>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(16,1fr);gap:4px">
+            <div style="height:28px;border-radius:5px;background:var(--indigo-soft);border:1px solid var(--indigo-border);display:grid;place-items:center;font-family:var(--mono);font-size:10px;font-weight:700;color:var(--indigo)">16</div>
+            <div style="height:28px;border-radius:5px;background:var(--indigo-soft);border:1px solid var(--indigo-border);display:grid;place-items:center;font-family:var(--mono);font-size:10px;font-weight:700;color:var(--indigo)">16</div>
+            <div style="height:28px;border-radius:5px;background:var(--indigo-soft);border:1px solid var(--indigo-border);display:grid;place-items:center;font-family:var(--mono);font-size:10px;font-weight:700;color:var(--indigo)">16</div>
+            <div style="height:28px;border-radius:5px;background:var(--indigo-soft);border:1px solid var(--indigo-border);display:grid;place-items:center;font-family:var(--mono);font-size:10px;font-weight:700;color:var(--indigo)">16</div>
+            <div style="height:28px;border-radius:5px;background:var(--indigo-soft);border:1px solid var(--indigo-border);display:grid;place-items:center;font-family:var(--mono);font-size:10px;font-weight:700;color:var(--indigo)">16</div>
+            <div style="height:28px;border-radius:5px;background:var(--indigo-soft);border:1px solid var(--indigo-border);display:grid;place-items:center;font-family:var(--mono);font-size:10px;font-weight:700;color:var(--indigo)">16</div>
+            <div style="height:28px;border-radius:5px;background:var(--indigo-soft);border:1px solid var(--indigo-border);display:grid;place-items:center;font-family:var(--mono);font-size:10px;font-weight:700;color:var(--indigo)">16</div>
+            <div style="height:28px;border-radius:5px;background:var(--indigo-soft);border:1px solid var(--indigo-border);display:grid;place-items:center;font-family:var(--mono);font-size:10px;font-weight:700;color:var(--indigo)">16</div>
+            <div style="height:28px;border-radius:5px;background:var(--indigo-soft);border:1px solid var(--indigo-border);display:grid;place-items:center;font-family:var(--mono);font-size:10px;font-weight:700;color:var(--indigo)">16</div>
+            <div style="height:28px;border-radius:5px;background:var(--indigo-soft);border:1px solid var(--indigo-border);display:grid;place-items:center;font-family:var(--mono);font-size:10px;font-weight:700;color:var(--indigo)">16</div>
+            <div style="height:28px;border-radius:5px;background:var(--indigo-soft);border:1px solid var(--indigo-border);display:grid;place-items:center;font-family:var(--mono);font-size:10px;font-weight:700;color:var(--indigo)">16</div>
+            <div style="height:28px;border-radius:5px;background:var(--indigo-soft);border:1px solid var(--indigo-border);display:grid;place-items:center;font-family:var(--mono);font-size:10px;font-weight:700;color:var(--indigo)">16</div>
+            <div style="height:28px;border-radius:5px;background:var(--indigo-soft);border:1px solid var(--indigo-border);display:grid;place-items:center;font-family:var(--mono);font-size:10px;font-weight:700;color:var(--indigo)">16</div>
+            <div style="height:28px;border-radius:5px;background:var(--indigo-soft);border:1px solid var(--indigo-border);display:grid;place-items:center;font-family:var(--mono);font-size:10px;font-weight:700;color:var(--indigo)">16</div>
+            <div style="height:28px;border-radius:5px;background:var(--indigo-soft);border:1px solid var(--indigo-border);display:grid;place-items:center;font-family:var(--mono);font-size:10px;font-weight:700;color:var(--indigo)">16</div>
+            <div style="height:28px;border-radius:5px;background:var(--indigo-soft);border:1px solid var(--indigo-border);display:grid;place-items:center;font-family:var(--mono);font-size:10px;font-weight:700;color:var(--indigo)">16</div>
+          </div>
+          <div style="font-size:13.5px;color:var(--muted)">ripetuto <b>16×</b> e mediato</div>
+        </div>
+
+        <!-- Traccia 2: AudioSeal 16 bit -->
+        <div style="display:grid;grid-template-columns:195px 1fr 220px;align-items:center;gap:22px">
+          <div>
+            <div style="font-size:14.5px;font-weight:700;color:var(--teal-dark)">AudioSeal</div>
+            <div class="mono" style="font-size:11px;color:var(--faint)">16 bit · traccia audio</div>
+          </div>
+          <div style="height:28px;border-radius:6px;background:var(--teal-soft);border:1px solid var(--teal-border);display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:11.5px;font-weight:700;color:var(--teal-dark);letter-spacing:0.04em">
+            stessi 16 bit distribuiti sul segmento da 2 s
+          </div>
+          <div style="font-size:13.5px;color:var(--muted)">secondo canale ridondante</div>
+        </div>
       </div>
     </div>
-  </section>
+  </div>
 
-  <!-- 4 · Payload -->
-  <section class="slide" data-hook="payload">
-    <div class="kicker rv"><b>03</b>Inside each segment</div>
-    <h2 class="display rv" style="--d:1">16 bits hidden in <em>every frame.</em></h2>
-    <div class="bits-wrap rv" style="--d:2">
-      <div class="groups">
-        <div class="g-pos">position · 4</div><div class="g-tag">tag · 4</div><div class="g-crc">crc · 3</div><div class="g-var">variant · 5</div>
-      </div>
-      <div class="bits" id="bits"></div>
+  <footer class="slide-foot">
+    <div class="takeaway">
+      <span class="takeaway-dot"></span>
+      <span>Gli stessi 16 bit viaggiano su VideoSeal (ripetuti 16×) e AudioSeal, con 5 bit dedicati alla variante A/B.</span>
     </div>
-    <div class="fields rv" style="--d:3">
-      <div class="g-pos"><h4>POSITION</h4><div class="val" id="fPos"></div><p>Segment index mod 16: which bit of the code this segment carries.</p></div>
-      <div class="g-tag"><h4>TAG</h4><div class="val" id="fTag"></div><p>Which video it is, so a leak is narrowed to the right upload.</p></div>
-      <div class="g-crc"><h4>CRC-3</h4><div class="val" id="fCrc"></div><p>Checksum (x³+x+1) of position and tag. A damaged read fails it and is dropped.</p></div>
-      <div class="g-var"><h4>VARIANT</h4><div class="val" id="fVar"></div><p>00000 in the A copy, 11111 in the B copy, read by majority vote.</p></div>
+    <div class="wm-ribbon"></div>
+  </footer>
+</section>
+
+<!-- ======================================================================
+     SLIDE 10 · STREAMING HLS PERSONALIZZATO (Playlist unica)
+     ====================================================================== -->
+<section class="slide" data-tag="Streaming HLS" data-title="Playlist HLS unica e selezione A/B lato server">
+  <header class="slide-head">
+    <div class="slide-tag">
+      <span class="slide-num">10</span>
+      <span>Streaming HLS · Playlist Unica</span>
     </div>
-    <div class="bitnote rv" style="--d:4">
-      <div><b>VideoSeal</b> carries 256 bits per frame: the 16 bits are repeated 16× and averaged.</div>
-      <div><b>AudioSeal</b> carries the same 16 bits in the soundtrack.</div>
+    <div class="brand-mini">
+      <svg width="20" height="20" style="color:var(--indigo)"><use href="#vanta-logo"/></svg>
+      <span>vanta</span><span class="learn">learn</span>
     </div>
-  </section>
+  </header>
 
-  <!-- 5 · Codebook -->
-  <section class="slide" data-hook="codebook">
-    <div class="kicker rv"><b>04</b>The codebook</div>
-    <h2 class="display rv" style="--d:1">128 codes. <em>All 6+ apart.</em></h2>
-    <div class="cb">
-      <div>
-        <div class="barcode rv" style="--d:2" id="barcode"></div>
-        <div class="compare rv" style="--d:3" id="compare"></div>
-        <p class="distance rv" style="--d:4">These two codes differ in <b id="dist">6</b> of 16 positions.</p>
-        <p class="note rv" style="--d:5;margin-top:14px">All 128 codes above are computed live in your browser: a greedy lexicode, length 16, minimum distance 6.<br>Each course shuffles the table with HMAC-SHA256(seed, course id). Only the API holds the seed.</p>
-      </div>
-      <div class="stats">
-        <div class="stat rv" style="--d:2"><div class="n">16<small>bits</small></div><p>one code bit per 2 s segment</p></div>
-        <div class="stat rv" style="--d:3"><div class="n">32<small>s</small></div><p>of leaked video shows every bit</p></div>
-        <div class="stat rv" style="--d:4"><div class="n">127<small>people</small></div><p>per course. Word 0 (all A) is never handed out</p></div>
-      </div>
+  <div class="slide-body">
+    <div class="title-row" style="margin-bottom:28px">
+      <h2 class="slide-title">Una sola playlist HLS, scelta invisibile lato server.</h2>
+      <p class="slide-sub">Tutti gli studenti scaricano lo stesso file <span class="code-chip">.m3u8</span> con gli stessi URL: è il backend a decidere se inviare A o B.</p>
     </div>
-  </section>
 
-  <!-- 6 · Architecture -->
-  <section class="slide">
-    <div class="arch-head">
-      <div>
-        <div class="kicker rv"><b>05</b>Architecture</div>
-        <h2 class="display rv" style="--d:1;font-size:72px">One API. <em>Workers on a queue.</em></h2>
+    <div class="content" style="justify-content:center;gap:34px">
+      <!-- Flusso a 3 colonne pulite: Playlist → FastAPI → Risposte diverse -->
+      <div style="display:grid;grid-template-columns:1.18fr 32px 0.92fr 32px 0.95fr;align-items:center;gap:10px">
+        <!-- 1. Playlist unica -->
+        <div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+            <span class="mono" style="font-size:11.5px;font-weight:700;color:var(--faint);letter-spacing:0.08em">720p.m3u8 · UGUALE PER TUTTI</span>
+            <div class="seg-picker no-print">
+              <span>Seg:</span>
+              <button type="button" class="seg-btn" data-seg="0">0</button>
+              <button type="button" class="seg-btn" data-seg="4">4</button>
+              <button type="button" class="seg-btn active" data-seg="7">7</button>
+              <button type="button" class="seg-btn" data-seg="13">13</button>
+            </div>
+          </div>
+
+          <pre class="m3u8-box" style="padding:22px 24px;font-size:13.5px;line-height:1.75;margin:0"><span class="c">#EXTM3U</span>
+<span class="c">#EXT-X-TARGETDURATION:2</span>
+<span class="c">#EXTINF:2.000,</span>
+/api/media/21446706…/720p/0.ts
+<span class="c">#EXTINF:2.000,</span>
+/api/media/21446706…/720p/<span class="hi" id="m3u8-active-seg">7.ts</span>  <span class="c">← nessuna A/B</span></pre>
+        </div>
+
+        <div style="text-align:center;font-size:22px;font-weight:700;color:var(--indigo)">→</div>
+
+        <!-- 2. Gateway FastAPI -->
+        <div style="background:#ffffff;border:1px solid var(--indigo-border);border-top:3.5px solid var(--indigo);border-radius:14px;padding:22px 24px">
+          <div class="mono" style="font-size:11px;font-weight:700;color:var(--indigo);letter-spacing:0.08em;margin-bottom:14px">GATEWAY FASTAPI · playback.py</div>
+          <div style="display:flex;flex-direction:column;gap:13px;font-size:14.5px;color:var(--ink-2)">
+            <div style="display:flex;gap:10px;align-items:baseline">
+              <span class="mono" style="font-size:12px;font-weight:700;color:var(--indigo)">01</span>
+              <span>Identifica lo studente dal <b>cookie JWT</b></span>
+            </div>
+            <div style="display:flex;gap:10px;align-items:baseline">
+              <span class="mono" style="font-size:12px;font-weight:700;color:var(--indigo)">02</span>
+              <span>Sceglie <span class="code-chip">"AB"[code[k % 16]]</span> in RAM</span>
+            </div>
+            <div style="display:flex;gap:10px;align-items:baseline">
+              <span class="mono" style="font-size:12px;font-weight:700;color:var(--indigo)">03</span>
+              <span>Legge da S3 <span class="code-chip">k_A.ts</span> o <span class="code-chip">k_B.ts</span></span>
+            </div>
+          </div>
+        </div>
+
+        <div style="text-align:center;font-size:22px;font-weight:700;color:var(--indigo)">→</div>
+
+        <!-- 3. Stesso URL, byte diversi -->
+        <div style="display:flex;flex-direction:column;gap:12px">
+          <div class="mono" style="font-size:11.5px;font-weight:700;color:var(--faint);letter-spacing:0.08em">STESSO URL, BYTE DIVERSI</div>
+
+          <div class="route-pill b-var" id="sam-route-card" style="padding:18px 20px;font-size:15px">
+            <div>
+              <div style="font-weight:700;color:var(--ink)">Claudio</div>
+              <div class="mono" style="font-size:11px;color:var(--muted);margin-top:2px">cookie JWT · stesso URL</div>
+            </div>
+            <span class="mono" style="font-size:16px;font-weight:800;color:var(--teal-dark)" id="sam-route-out">→ 7_B.ts</span>
+          </div>
+
+          <div class="route-pill" id="stella-route-card" style="padding:18px 20px;font-size:15px">
+            <div>
+              <div style="font-weight:700;color:var(--ink)">Kyrollos</div>
+              <div class="mono" style="font-size:11px;color:var(--muted);margin-top:2px">cookie JWT · stesso URL</div>
+            </div>
+            <span class="mono" style="font-size:16px;font-weight:800;color:var(--ink-2)" id="stella-route-out">→ 7_A.ts</span>
+          </div>
+        </div>
       </div>
-      <div class="legend rv" style="--d:2">
-        <span style="--c:var(--accent)">upload</span><span style="--c:var(--cyan)">watch</span><span style="--c:var(--orange)">investigate</span>
-      </div>
-    </div>
-    <svg class="arch rv" style="--d:3" viewBox="0 0 1360 560">
-      <defs>
-        <path id="p1" d="M150 255 H210"/>
-        <path id="p2" d="M370 255 H440"/>
-        <path id="p3" d="M510 320 L480 410"/>
-        <path id="p4" d="M600 320 C640 390 790 370 840 410"/>
-        <path id="p5" d="M640 235 H720"/>
-        <path id="p5b" d="M720 280 H640"/>
-        <path id="p6" d="M920 225 C960 225 960 180 1000 180"/>
-        <path id="p7" d="M920 285 C960 285 960 350 1000 350"/>
-        <path id="p8" d="M1150 180 C1190 180 1190 235 1220 235"/>
-        <path id="p9" d="M1150 350 C1190 350 1190 280 1220 280"/>
-        <path id="p10" d="M1290 320 C1290 450 1100 450 980 450"/>
-      </defs>
-      <g class="obs"><rect x="0" y="40" width="1360" height="56" rx="12"/><text x="24" y="74">logs · every container writes JSON lines → Alloy → Loki → Grafana dashboard</text></g>
 
-      <use href="#p1" class="wire"/><use href="#p2" class="wire"/><use href="#p3" class="wire"/><use href="#p4" class="wire"/>
-      <use href="#p5" class="wire"/><use href="#p5b" class="wire"/><use href="#p6" class="wire"/><use href="#p7" class="wire"/>
-      <use href="#p8" class="wire"/><use href="#p9" class="wire"/><use href="#p10" class="wire"/>
-
-      <use href="#p1" class="flow" stroke="var(--cyan)"/><use href="#p2" class="flow" stroke="var(--cyan)"/>
-      <use href="#p4" class="flow" stroke="var(--cyan)"/><use href="#p5" class="flow" stroke="var(--accent)"/>
-      <use href="#p5b" class="flow" stroke="var(--orange)"/><use href="#p6" class="flow" stroke="var(--accent)"/>
-      <use href="#p7" class="flow" stroke="var(--orange)"/><use href="#p8" class="flow" stroke="var(--accent)"/>
-      <use href="#p9" class="flow" stroke="var(--orange)"/><use href="#p10" class="flow" stroke="var(--accent)"/>
-
-      <g class="dots">
-        <circle r="5" fill="var(--cyan)"><animateMotion dur="1.6s" repeatCount="indefinite"><mpath href="#p1"/></animateMotion></circle>
-        <circle r="5" fill="var(--cyan)"><animateMotion dur="1.6s" begin=".4s" repeatCount="indefinite"><mpath href="#p2"/></animateMotion></circle>
-        <circle r="5" fill="var(--cyan)"><animateMotion dur="2.2s" repeatCount="indefinite" keyPoints="1;0" keyTimes="0;1" calcMode="linear"><mpath href="#p4"/></animateMotion></circle>
-        <circle r="5" fill="var(--text)"><animateMotion dur="2s" repeatCount="indefinite"><mpath href="#p3"/></animateMotion></circle>
-        <circle r="5" fill="var(--accent)"><animateMotion dur="1.4s" repeatCount="indefinite"><mpath href="#p5"/></animateMotion></circle>
-        <circle r="5" fill="var(--orange)"><animateMotion dur="1.4s" begin=".7s" repeatCount="indefinite"><mpath href="#p5b"/></animateMotion></circle>
-        <circle r="5" fill="var(--accent)"><animateMotion dur="1.8s" repeatCount="indefinite"><mpath href="#p6"/></animateMotion></circle>
-        <circle r="5" fill="var(--orange)"><animateMotion dur="1.8s" begin=".9s" repeatCount="indefinite"><mpath href="#p7"/></animateMotion></circle>
-        <circle r="5" fill="var(--accent)"><animateMotion dur="1.8s" begin=".3s" repeatCount="indefinite"><mpath href="#p8"/></animateMotion></circle>
-        <circle r="5" fill="var(--orange)"><animateMotion dur="1.8s" begin="1.2s" repeatCount="indefinite"><mpath href="#p9"/></animateMotion></circle>
-        <circle r="5" fill="var(--accent)"><animateMotion dur="2.6s" repeatCount="indefinite"><mpath href="#p10"/></animateMotion></circle>
-      </g>
-
-      <text class="lbl" x="372" y="240">/api</text>
-      <text class="lbl" x="680" y="176" text-anchor="middle">ingest.video · forensic.case →</text>
-      <text class="lbl" x="680" y="342" text-anchor="middle">← video.* · case.*</text>
-      <text class="lbl" x="660" y="398">segments A/B · raw · leaks</text>
-      <text class="lbl" x="1080" y="470">hls/&lt;id&gt;/720p/&lt;k&gt;_A.ts, _B.ts</text>
-
-      <g class="node"><rect x="0" y="210" width="150" height="90" rx="14"/><text class="t" x="20" y="250">Browser</text><text class="s" x="20" y="276">React · Vite</text></g>
-      <g class="node"><rect x="210" y="210" width="160" height="90" rx="14"/><text class="t" x="230" y="250">web</text><text class="s" x="230" y="276">nginx</text></g>
-      <g class="node key"><rect x="440" y="190" width="200" height="130" rx="16"/><text class="t" x="462" y="236">API</text><text class="s" x="462" y="264">FastAPI</text><text class="s" x="462" y="286">JWT · RBAC · verdict</text></g>
-      <g class="node"><rect x="380" y="410" width="190" height="84" rx="14"/><text class="t" x="400" y="448">Postgres 17</text><text class="s" x="400" y="474">Alembic migrations</text></g>
-      <g class="node"><rect x="760" y="410" width="220" height="84" rx="14"/><text class="t" x="780" y="448">SeaweedFS</text><text class="s" x="780" y="474">S3 API</text></g>
-      <g class="node"><rect x="720" y="190" width="200" height="130" rx="16"/><text class="t" x="742" y="236">RabbitMQ</text><text class="s" x="742" y="264">commands · events</text><text class="s" x="742" y="286">dlx · quorum queues</text></g>
-      <g class="node"><rect x="1000" y="140" width="150" height="80" rx="14"/><text class="t" x="1020" y="176">ingest</text><text class="s" x="1020" y="200">worker</text></g>
-      <g class="node"><rect x="1000" y="310" width="150" height="80" rx="14"/><text class="t" x="1020" y="346">forensic</text><text class="s" x="1020" y="370">worker</text></g>
-      <g class="node key"><rect x="1220" y="190" width="140" height="130" rx="16"/><text class="t" x="1240" y="236">Modal</text><text class="s" x="1240" y="264">GPU</text><text class="s" x="1240" y="286">VideoSeal</text></g>
-    </svg>
-  </section>
-
-  <!-- 7 · Gateway -->
-  <section class="slide" data-hook="gateway">
-    <div class="kicker rv"><b>06</b>Playback</div>
-    <h2 class="display rv" style="--d:1">Same URL. <em>Different bytes.</em></h2>
-    <div class="gw">
-      <div class="req">
-        <div class="pill rv" style="--d:2"><div class="who">Amira's browser</div><code>GET /api/media/v42/720p/<em class="gk">7</em>.ts</code></div>
-        <div class="pill rv" style="--d:3"><div class="who">Ben's browser</div><code>GET /api/media/v42/720p/<em class="gk">7</em>.ts</code></div>
-      </div>
-      <div class="arrow rv" style="--d:4"></div>
-      <div class="apicard rv" style="--d:4">
-        <h3>API gateway, per segment</h3>
-        <ol>
-          <li><span><b>Cookie</b> → JWT → who is asking</span></li>
-          <li><span><b>Access</b>: enrolled, or manages the course</span></li>
-          <li><span><b>Code bit <span class="gk">7</span> mod 16</b> → stream A or B from S3</span></li>
-        </ol>
-        <div class="cache">access check and code cached 60 s per (user, video)</div>
-      </div>
-      <div class="arrow rv" style="--d:5"></div>
-      <div class="files">
-        <div class="file rv" style="--d:6" id="fileAmira"></div>
-        <div class="file rv" style="--d:7" id="fileBen"></div>
+      <!-- Fascia tecnica leggera senza scatole -->
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:36px;padding-top:24px;border-top:1px solid var(--border)">
+        <div>
+          <div style="font-size:15px;font-weight:700;color:var(--ink)">Nessun indizio nel client</div>
+          <div style="font-size:14px;color:var(--muted);margin-top:4px">Confrontando due playlist <span class="code-chip">.m3u8</span>, sono identiche byte per byte.</div>
+        </div>
+        <div>
+          <div style="font-size:15px;font-weight:700;color:var(--ink)">Cache privata</div>
+          <div style="font-size:14px;color:var(--muted);margin-top:4px">Ogni segmento esce con <span class="code-chip">Cache-Control: private</span>, mai condiviso tra utenti.</div>
+        </div>
+        <div>
+          <div style="font-size:15px;font-weight:700;color:var(--ink)">Accesso rapido in memoria</div>
+          <div style="font-size:14px;color:var(--muted);margin-top:4px">Codice e permessi sono in cache per 60 s, evitando query al DB a ogni segmento.</div>
+        </div>
       </div>
     </div>
-    <div class="gw-foot rv" style="--d:8">
-      <div>The client <b>never learns</b> which variant it got.</div>
-      <div>Same URL, different bytes, so: <code>Cache-Control: private</code></div>
-    </div>
-  </section>
+  </div>
 
-  <!-- 8 · Forensics -->
-  <section class="slide" data-hook="forensics">
-    <div class="kicker rv"><b>07</b>Forensics</div>
-    <h2 class="display rv" style="--d:1;font-size:72px">From a phone recording <em>to one account.</em></h2>
-    <div class="steps rv" style="--d:2" id="steps">
-      <div class="step"><div class="i">01</div><h5>Upload leak</h5><p>teacher drops the clip on the course page</p></div>
-      <div class="step"><div class="i">02</div><h5>Detect</h5><p>video + audio windows, T4 GPU on Modal</p></div>
-      <div class="step"><div class="i">03</div><h5>Vote the tag</h5><p>which video was leaked</p></div>
-      <div class="step"><div class="i">04</div><h5>Fit the clock</h5><p>trimmed? sped up? fit position vs time</p></div>
-      <div class="step"><div class="i">05</div><h5>Evidence</h5><p>llr[16]: A or B, and how sure</p></div>
-      <div class="step"><div class="i">06</div><h5>API scores</h5><p>every code in the course</p></div>
+  <footer class="slide-foot">
+    <div class="takeaway">
+      <span class="takeaway-dot"></span>
+      <span>Due studenti che confrontano i file .m3u8 vedono playlist identiche byte per byte: la scelta della variante avviene solo sul server.</span>
     </div>
-    <div class="fx">
-      <div class="rv" style="--d:3">
-        <div class="chart" id="chart"></div>
-        <div class="chart-labels"><span>▲ evidence for B · ▼ evidence for A · dashed = not in the leak</span><span>illustrative leak · real scoring rule</span></div>
+    <div class="wm-ribbon"></div>
+  </footer>
+</section>
+
+<!-- ======================================================================
+     SLIDE 11 · STRUTTURA DEL REPOSITORY
+     ====================================================================== -->
+<section class="slide" data-tag="Struttura Repo" data-title="Organizzazione del repository monorepo">
+  <header class="slide-head">
+    <div class="slide-tag">
+      <span class="slide-num">11</span>
+      <span>Struttura del Repository</span>
+    </div>
+    <div class="brand-mini">
+      <svg width="20" height="20" style="color:var(--indigo)"><use href="#vanta-logo"/></svg>
+      <span>vanta</span><span class="learn">learn</span>
+    </div>
+  </header>
+
+  <div class="slide-body">
+    <div class="title-row" style="margin-bottom:24px">
+      <h2 class="slide-title">Struttura del repository.</h2>
+      <p class="slide-sub">Un unico monorepo che separa interfaccia, API, worker, calcolo GPU e libreria di watermarking condivisa.</p>
+    </div>
+
+    <div style="display:grid;grid-template-columns:0.95fr 1.05fr;gap:40px;flex:1;min-height:0;align-items:center">
+      <!-- Sinistra: albero pulito del repository -->
+      <div class="tree-panel" style="padding:26px 30px;font-size:14px;line-height:1.68">
+        <pre><span class="dir">vanta/</span>
+├── <span class="dir">web/</span>
+│   ├── <span class="file">src/</span>  <span class="cmt">(pages, components, hooks, lib)</span>
+│   └── <span class="file">nginx.conf</span>
+├── <span class="dir">services/api/</span>
+│   ├── <span class="file">routes/</span>  <span class="cmt">(courses, videos, playback, cases, users)</span>
+│   ├── <span class="file">alembic/</span>  <span class="cmt">(11 migrazioni)</span>
+│   ├── <span class="file">tests/</span>  <span class="cmt">(203 casi pytest)</span>
+│   └── <span class="file">auth.py · codebook.py · verdict.py · models.py</span>
+├── <span class="dir">worker/</span>
+│   └── <span class="file">ingest.py · forensic.py · bus.py · modal_runner.py</span>
+├── <span class="dir">modal_app/</span>
+│   └── <span class="file">app.py</span>
+├── <span class="teal">core/</span>
+│   └── <span class="file">payload.py · embed.py · detect.py · clock.py · hls.py</span>
+├── <span class="dir">infra/</span>
+│   └── <span class="file">rabbitmq/ · grafana/ · loki/ · alloy/ · vps/</span>
+└── <span class="file">docker-compose.yml</span></pre>
       </div>
-      <div class="cands rv" style="--d:4">
-        <h4>Posterior, all 127 codes</h4>
-        <div id="cands"></div>
+
+      <!-- Destra: legenda pulita delle cartelle, senza card -->
+      <div style="display:flex;flex-direction:column">
+        <div style="display:grid;grid-template-columns:185px 1fr;gap:16px;align-items:baseline;padding:15px 0;border-bottom:1px solid var(--border)">
+          <span class="mono" style="font-size:14.5px;font-weight:700;color:var(--indigo)">web/</span>
+          <span style="font-size:14.5px;color:var(--ink-2)">Frontend React 19, player <span class="code-chip">hls.js</span> e configurazione <span class="code-chip">nginx</span>.</span>
+        </div>
+
+        <div style="display:grid;grid-template-columns:185px 1fr;gap:16px;align-items:baseline;padding:15px 0;border-bottom:1px solid var(--border)">
+          <span class="mono" style="font-size:14.5px;font-weight:700;color:var(--indigo)">services/api/</span>
+          <span style="font-size:14.5px;color:var(--ink-2)">Backend FastAPI: autenticazione, RBAC, streaming HLS, verdetti e test.</span>
+        </div>
+
+        <div style="display:grid;grid-template-columns:185px 1fr;gap:16px;align-items:baseline;padding:15px 0;border-bottom:1px solid var(--border)">
+          <span class="mono" style="font-size:14.5px;font-weight:700;color:var(--amber)">worker/</span>
+          <span style="font-size:14.5px;color:var(--ink-2)">Worker asincroni stateless tra RabbitMQ e i job GPU su Modal.</span>
+        </div>
+
+        <div style="display:grid;grid-template-columns:185px 1fr;gap:16px;align-items:baseline;padding:15px 0;border-bottom:1px solid var(--border)">
+          <span class="mono" style="font-size:14.5px;font-weight:700;color:var(--teal)">modal_app/</span>
+          <span style="font-size:14.5px;color:var(--ink-2)">Funzioni GPU serverless (NVIDIA T4) per embedding A/B e rilevamento.</span>
+        </div>
+
+        <div style="display:grid;grid-template-columns:185px 1fr;gap:16px;align-items:baseline;padding:15px 0;border-bottom:1px solid var(--border)">
+          <span class="mono" style="font-size:14.5px;font-weight:700;color:var(--teal-dark)">core/</span>
+          <span style="font-size:14.5px;color:var(--ink-2)">Libreria Python condivisa per formato a 16 bit, embedding, clock e HLS.</span>
+        </div>
+
+        <div style="display:grid;grid-template-columns:185px 1fr;gap:16px;align-items:baseline;padding:15px 0;border-bottom:1px solid var(--border)">
+          <span class="mono" style="font-size:14.5px;font-weight:700;color:var(--muted)">infra/</span>
+          <span style="font-size:14.5px;color:var(--ink-2)">Definizioni RabbitMQ, stack log Grafana/Loki/Alloy e Caddy VPS.</span>
+        </div>
+
+        <div style="display:grid;grid-template-columns:185px 1fr;gap:16px;align-items:baseline;padding:15px 0">
+          <span class="mono" style="font-size:14.5px;font-weight:700;color:var(--ink)">docker-compose.yml</span>
+          <span style="font-size:14.5px;color:var(--ink-2)">Orchestrazione completa dei container in locale.</span>
+        </div>
       </div>
     </div>
-  </section>
+  </div>
 
-  <!-- 9 · Verdict -->
-  <section class="slide" data-hook="verdict">
-    <div class="kicker rv"><b>08</b>The verdict rule</div>
-    <h2 class="display rv" style="--d:1">Better to name nobody<br><em>than the wrong student.</em></h2>
-    <div class="gates">
-      <div class="gate rv" style="--d:2"><span class="tick">✓</span><div class="q">Confident</div><div class="v" id="gPost"></div><div class="r">posterior ≥ 0.95</div>
-        <p>The best code must clearly win against everyone else in the course.</p></div>
-      <div class="gate rv" style="--d:3"><span class="tick">✓</span><div class="q">Distinguishable</div><div class="v" id="gDisc"></div><div class="r">observed positions where #1 and #2 differ ≥ 3</div>
-        <p>The leak must actually show the places where the top two codes disagree.</p></div>
-      <div class="gate rv" style="--d:4"><span class="tick">✓</span><div class="q">Fits on its own</div><div class="v" id="gMatch"></div><div class="r">hard A/B match ≥ 80%</div>
-        <p>So a leak from someone not on the list (a removed student) isn't pinned on whoever fits least badly.</p></div>
+  <footer class="slide-foot">
+    <div class="takeaway">
+      <span class="takeaway-dot"></span>
+      <span>Ogni componente ha una cartella dedicata, mentre core/ garantisce lo stesso formato del watermark tra codifica e rilevamento.</span>
     </div>
-    <div class="outcome rv" style="--d:5">
-      <div class="stamp" id="stamp">IDENTIFIED</div>
-      <p>All three pass → the student is named, with the videos they streamed and when. <b>Any gate fails → INCONCLUSIVE</b>, and the teacher sees only the shortlist.</p>
-    </div>
-  </section>
+    <div class="wm-ribbon"></div>
+  </footer>
+</section>
 
-  <!-- 10 · Graded topics -->
-  <section class="slide">
-    <div class="kicker rv"><b>09</b>Course topics</div>
-    <h2 class="display rv" style="--d:1">Every course topic, <em>one flow.</em></h2>
-    <div class="tiles">
-      <div class="tile rv" style="--d:2"><div class="ix">AUTH</div><h4>Sessions</h4><p>JWT (HS256) in an httpOnly cookie. Passwords hashed with bcrypt.</p><code>services/api/auth.py</code></div>
-      <div class="tile rv" style="--d:3"><div class="ix">RBAC</div><h4>Three roles</h4><p>Admin, teacher, student. <span class="mono">require_role</span> on routes; the menu follows the role.</p><code>web/src/config/nav.ts</code></div>
-      <div class="tile rv" style="--d:4"><div class="ix">MESSAGING</div><h4>RabbitMQ</h4><p>Direct <i>commands</i>, topic <i>events</i>, a dead-letter exchange. Quorum queues, 3 delivery attempts.</p><code>infra/rabbitmq/definitions.json</code></div>
-      <div class="tile rv" style="--d:5"><div class="ix">GPU</div><h4>Modal</h4><p>Embeds both variants on a GPU; forensic detection on a T4. Workers are stateless bridges.</p><code>modal_app/app.py · worker/</code></div>
-      <div class="tile rv" style="--d:6"><div class="ix">CONTAINERS</div><h4>Docker Compose</h4><p>API, two workers, web on nginx, Postgres, RabbitMQ, SeaweedFS, Grafana stack.</p><code>docker-compose.yml</code></div>
-      <div class="tile rv" style="--d:7"><div class="ix">LOGGING</div><h4>One place for logs</h4><p>JSON log lines from every container, shipped by Alloy into Loki, read in Grafana.</p><code>services/api/logs.py · infra/</code></div>
-      <div class="tile rv" style="--d:8"><div class="ix">DATA</div><h4>Postgres</h4><p>Async SQLAlchemy, Alembic migrations applied at startup.</p><code>services/api/alembic/</code></div>
-      <div class="tile rv" style="--d:9"><div class="ix">UI</div><h4>React app</h4><p>TypeScript, Tailwind, shadcn/ui. Course, player, investigation and user pages.</p><code>web/src/</code></div>
+<!-- ======================================================================
+     SLIDE 12 · PROGETTAZIONE DEL DATABASE (Diagramma ER)
+     ====================================================================== -->
+<section class="slide" data-tag="Database" data-title="Schema ER PostgreSQL 17 e migrazioni Alembic">
+  <header class="slide-head">
+    <div class="slide-tag">
+      <span class="slide-num">12</span>
+      <span>Progettazione del Database · PostgreSQL 17</span>
     </div>
-  </section>
-
-  <!-- 11 · Decisions -->
-  <section class="slide">
-    <div class="kicker rv"><b>10</b>Design decisions</div>
-    <h2 class="display rv" style="--d:1">Small enough <em>to explain.</em></h2>
-    <div class="dec">
-      <div class="rv" style="--d:2"><div class="n">1</div><h3>One API, <em>not</em> microservices</h3>
-        <p>One FastAPI app, one database. The heavy work runs in workers behind RabbitMQ, so the split that matters is already there.</p></div>
-      <div class="rv" style="--d:3"><div class="n">2</div><h3>Modal measures. <em>The API decides.</em></h3>
-        <p>Modal never sees enrollments or the seed. It returns <code>{tag, llr[16], observed, clock}</code>; only the API can name a person.</p></div>
-      <div class="rv" style="--d:4"><div class="n">3</div><h3>Fail <em>visibly</em></h3>
-        <p>Any worker error becomes <code>video.failed</code> or <code>case.failed</code>, so a page shows the failure instead of "processing" forever.</p></div>
+    <div class="brand-mini">
+      <svg width="20" height="20" style="color:var(--indigo)"><use href="#vanta-logo"/></svg>
+      <span>vanta</span><span class="learn">learn</span>
     </div>
-  </section>
+  </header>
 
-  <!-- 12 · Close -->
-  <section class="slide" data-hook="close">
-    <div class="cells" id="cells2"></div>
-    <div class="close-wrap">
-      <div class="kicker rv"><b>●</b>Demo & questions</div>
-      <h2 class="display rv" style="--d:1">Every viewer<br><em>leaves a trace.</em></h2>
-      <p class="lead rv" style="--d:2">Upload a lecture → watch it as two students → leak one → <strong>name the student.</strong></p>
+  <div class="slide-body">
+    <div class="title-row">
+      <h2 class="slide-title">Progettazione del database: schema ER.</h2>
+      <p class="slide-sub">Sette tabelle relazionali su PostgreSQL 17, gestite tramite migrazioni Alembic.</p>
     </div>
-  </section>
 
-  <div class="hint">← → navigate · F fullscreen</div>
-  <div class="counter"><b id="cur">01</b> / <span id="tot">12</span></div>
-  <div class="progress" id="progress"></div>
+    <div class="content">
+      <div class="diagram-frame" style="flex:1;padding:10px 14px">
+        <svg id="svg-er" viewBox="0 -6 1470 486" preserveAspectRatio="xMidYMid meet"></svg>
+      </div>
+
+      <div class="er-notes">
+        <div class="er-pill-card">
+          <b>UNIQUE(course_id, code_index)</b>
+          <span>Impedisce a livello SQL che due persone nello stesso corso ricevano lo stesso codice a 16 bit.</span>
+        </div>
+        <div class="er-pill-card">
+          <b>enrollments.removed_at</b>
+          <span>La rimozione logica blocca subito lo streaming ma conserva il codice per indagini future.</span>
+        </div>
+        <div class="er-pill-card">
+          <b>video_views · PK composta</b>
+          <span>Inserita con <span class="mono">ON CONFLICT DO NOTHING</span> al primo stream: limita i sospetti ai reali spettatori.</span>
+        </div>
+        <div class="er-pill-card">
+          <b>JSONB + 11 migrazioni</b>
+          <span>Colonne strutturate <span class="mono">segments</span>, <span class="mono">report</span>, <span class="mono">verdict</span> e <span class="mono">timings</span> gestite con Alembic.</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer class="slide-foot">
+    <div class="takeaway">
+      <span class="takeaway-dot"></span>
+      <span>La correttezza forense nasce dal modello dati: codici univoci permanenti, soft-delete e candidati filtrati per visualizzazione effettiva.</span>
+    </div>
+    <div class="wm-ribbon"></div>
+  </footer>
+</section>
+
+<!-- ======================================================================
+     SLIDE 13 · LIMITI ATTUALI
+     ====================================================================== -->
+<section class="slide" data-tag="Limiti Attuali" data-title="Limiti attuali del sistema">
+  <header class="slide-head">
+    <div class="slide-tag">
+      <span class="slide-num">13</span>
+      <span>Limiti Attuali</span>
+    </div>
+    <div class="brand-mini">
+      <svg width="20" height="20" style="color:var(--indigo)"><use href="#vanta-logo"/></svg>
+      <span>vanta</span><span class="learn">learn</span>
+    </div>
+  </header>
+
+  <div class="slide-body">
+    <div class="title-row" style="margin-bottom:26px">
+      <h2 class="slide-title">Limiti attuali del sistema.</h2>
+      <p class="slide-sub">Compromessi noti e misurati delle scelte progettuali su codici, durata dei segmenti e storage.</p>
+    </div>
+
+    <div class="content" style="justify-content:center">
+      <div style="background:#ffffff;border:1px solid var(--border-strong);border-radius:16px;overflow:hidden;box-shadow:0 12px 32px rgba(15,23,42,0.045)">
+        <!-- Intestazione pulita -->
+        <div style="display:grid;grid-template-columns:220px 260px 1fr;gap:28px;padding:15px 32px;background:var(--surface-subtle);border-bottom:1px solid var(--border);font-family:var(--mono);font-size:11.5px;font-weight:700;color:var(--faint);letter-spacing:0.08em">
+          <span>AMBITO</span>
+          <span>VINCOLO MISURATO</span>
+          <span>CAUSA E COMPROMESSO</span>
+        </div>
+
+        <!-- Riga 1 -->
+        <div style="display:grid;grid-template-columns:220px 260px 1fr;gap:28px;align-items:center;padding:24px 32px;border-bottom:1px solid var(--border)">
+          <div style="display:flex;align-items:center;gap:12px">
+            <span style="width:9px;height:9px;border-radius:50%;background:var(--amber);flex-shrink:0"></span>
+            <span style="font-size:15.5px;font-weight:700;color:var(--ink)">Capienza corso</span>
+          </div>
+          <div>
+            <span class="mono" style="display:inline-block;padding:5px 12px;border-radius:8px;background:var(--amber-soft);border:1px solid var(--amber-border);font-size:13.5px;font-weight:700;color:#92400e">max 127 utenti</span>
+          </div>
+          <div style="font-size:15px;color:var(--ink-2);line-height:1.45">
+            I codici a 16 bit con distanza minima <span class="code-chip">d ≥ 6</span> limitano il totale degli iscritti per corso (studenti e staff).
+          </div>
+        </div>
+
+        <!-- Riga 2 -->
+        <div style="display:grid;grid-template-columns:220px 260px 1fr;gap:28px;align-items:center;padding:24px 32px;border-bottom:1px solid var(--border)">
+          <div style="display:flex;align-items:center;gap:12px">
+            <span style="width:9px;height:9px;border-radius:50%;background:var(--amber);flex-shrink:0"></span>
+            <span style="font-size:15.5px;font-weight:700;color:var(--ink)">Durata del leak</span>
+          </div>
+          <div>
+            <span class="mono" style="display:inline-block;padding:5px 12px;border-radius:8px;background:var(--amber-soft);border:1px solid var(--amber-border);font-size:13.5px;font-weight:700;color:#92400e">minimo ~32 s</span>
+          </div>
+          <div style="font-size:15px;color:var(--ink-2);line-height:1.45">
+            Un ciclo completo richiede 16 segmenti da 2 s: spezzoni più brevi portano spesso all'esito conservativo <span class="code-chip">INCONCLUSIVE</span>.
+          </div>
+        </div>
+
+        <!-- Riga 3 -->
+        <div style="display:grid;grid-template-columns:220px 260px 1fr;gap:28px;align-items:center;padding:24px 32px;border-bottom:1px solid var(--border)">
+          <div style="display:flex;align-items:center;gap:12px">
+            <span style="width:9px;height:9px;border-radius:50%;background:var(--indigo);flex-shrink:0"></span>
+            <span style="font-size:15.5px;font-weight:700;color:var(--ink)">Ripresa esterna</span>
+          </div>
+          <div>
+            <span class="mono" style="display:inline-block;padding:5px 12px;border-radius:8px;background:var(--indigo-soft);border:1px solid var(--indigo-border);font-size:13.5px;font-weight:700;color:var(--indigo)">solo sigillo visibile</span>
+          </div>
+          <div style="font-size:15px;color:var(--ink-2);line-height:1.45">
+            La ripresa dello schermo con smartphone degrada il watermark invisibile: resta solo il codice visibile mostrato nel player.
+          </div>
+        </div>
+
+        <!-- Riga 4 -->
+        <div style="display:grid;grid-template-columns:220px 260px 1fr;gap:28px;align-items:center;padding:24px 32px">
+          <div style="display:flex;align-items:center;gap:12px">
+            <span style="width:9px;height:9px;border-radius:50%;background:var(--muted);flex-shrink:0"></span>
+            <span style="font-size:15.5px;font-weight:700;color:var(--ink)">Collusione e video</span>
+          </div>
+          <div>
+            <span class="mono" style="display:inline-block;padding:5px 12px;border-radius:8px;background:var(--surface-subtle);border:1px solid var(--border-strong);font-size:13.5px;font-weight:700;color:var(--ink-2)">720p · spazio 2×</span>
+          </div>
+          <div style="font-size:15px;color:var(--ink-2);line-height:1.45">
+            Nessuna difesa contro utenti che combinano i propri segmenti; unica risoluzione 720p, spazio doppio su S3 e limite 1 GB.
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer class="slide-foot">
+    <div class="takeaway">
+      <span class="takeaway-dot"></span>
+      <span>I limiti attuali sono noti e misurati: in caso di segnale insufficiente il sistema preferisce restituire INCONCLUSIVE.</span>
+    </div>
+    <div class="wm-ribbon"></div>
+  </footer>
+</section>
+
+<!-- ======================================================================
+     SLIDE 14 · CONCLUSIONE & DEMO LIVE (Obsidian scuro)
+     ====================================================================== -->
+<section class="slide dark" data-tag="Conclusione" data-title="Conclusione, repository GitHub e demo live">
+  <header class="slide-head">
+    <div class="slide-tag">
+      <span class="slide-num">14</span>
+      <span>Conclusione · Demo Live</span>
+    </div>
+    <div class="brand-mini">
+      <svg width="20" height="20" style="color:var(--dark-indigo)"><use href="#vanta-logo"/></svg>
+      <span>vanta</span><span class="learn">learn</span>
+    </div>
+  </header>
+
+  <div class="slide-body" style="justify-content:center">
+    <div style="display:grid;grid-template-columns:1.18fr 0.82fr;gap:64px;align-items:center">
+      <!-- Sinistra: chiusura pulita ed essenziale -->
+      <div style="display:flex;flex-direction:column;gap:22px">
+        <span class="pill dark-teal" style="align-self:flex-start">A seguire · Demo Live</span>
+
+        <h2 style="font-size:62px;line-height:1.05;letter-spacing:-0.035em;font-weight:800;color:#ffffff">
+          Grazie per<br>l'attenzione.
+        </h2>
+
+        <div style="margin-top:16px;padding-top:22px;border-top:1px solid var(--dark-border);display:flex;gap:36px;font-size:14px">
+          <div>
+            <div class="mono" style="font-size:11px;color:var(--dark-faint);letter-spacing:0.08em">AUTORE</div>
+            <div style="color:#ffffff;font-weight:600;margin-top:4px">Kyrollos Emad</div>
+          </div>
+          <div>
+            <div class="mono" style="font-size:11px;color:var(--dark-faint);letter-spacing:0.08em">CORSO</div>
+            <div style="color:#ffffff;font-weight:600;margin-top:4px">Tecnologie Web · A.A. 2025/26</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Destra: Repository + QR Code -->
+      <div class="demo-cta-card" style="padding:36px 34px;gap:22px">
+        <div style="display:inline-flex;align-items:center;gap:10px">
+          <svg width="28" height="28" style="color:var(--dark-indigo)"><use href="#vanta-logo"/></svg>
+          <span style="font-size:21px;font-weight:700;color:#fff;letter-spacing:-0.02em">vanta <span style="font-weight:500;font-size:14px;color:var(--dark-muted)">learn</span></span>
+        </div>
+
+        <div class="qr-frame" style="width:196px;height:196px;padding:12px">
+          <img src="assets/github-qr.svg" alt="QR code per github.com/Skiroll5/Vanta">
+        </div>
+
+        <div>
+          <div class="mono" style="font-size:11px;color:var(--dark-faint);letter-spacing:0.08em;margin-bottom:6px">REPOSITORY GITHUB</div>
+          <div class="mono" style="font-size:16px;font-weight:700;color:var(--dark-teal)">github.com/Skiroll5/Vanta</div>
+          <div style="font-size:13.5px;color:var(--dark-muted);margin-top:6px">Codice sorgente · README · Docker Compose</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer class="slide-foot">
+    <div class="takeaway">
+      <span class="takeaway-dot"></span>
+      <span>Vanta Learn · github.com/Skiroll5/Vanta</span>
+    </div>
+    <div class="wm-ribbon"></div>
+  </footer>
+</section>
+
+</div><!-- /.stage-wrap -->
+</main>
+
+<!-- Controlli interattivi (nascosti automaticamente in stampa PDF) -->
+<nav class="nav-hud no-print" aria-label="Controlli slide">
+  <button type="button" id="btn-prev" title="Precedente (←)">←</button>
+  <span id="hud-num" class="tnum" style="padding:0 6px;color:#fff;font-weight:700">01 / 16</span>
+  <button type="button" id="btn-next" title="Successiva (→)">→</button>
+  <button type="button" id="btn-grid" title="Panoramica slide (G)">Griglia</button>
+  <button type="button" id="btn-fs" title="Schermo intero (F)">FS</button>
+  <button type="button" id="btn-print" title="Stampa / Esporta PDF">PDF</button>
+</nav>
+
+<!-- Modale panoramica slide (Premi G) -->
+<div class="overview-modal no-print" id="overview-modal" role="dialog" aria-label="Panoramica slide">
+  <div class="overview-head">
+    <div style="display:flex;align-items:center;gap:12px">
+      <svg width="24" height="24" style="color:var(--dark-indigo)"><use href="#vanta-logo"/></svg>
+      <span style="font-size:18px;font-weight:700">Vanta Learn · Panoramica Slide</span>
+      <span class="mono" style="font-size:12px;color:var(--dark-muted)">Clicca una slide per saltare · Esc per chiudere</span>
+    </div>
+    <button type="button" id="btn-close-ov" style="background:#1c2033;border:1px solid rgba(255,255,255,0.2);color:#fff;padding:8px 14px;border-radius:8px;cursor:pointer;font-family:var(--mono);font-size:12px">Chiudi (Esc)</button>
+  </div>
+  <div class="overview-grid" id="overview-grid"></div>
 </div>
 
-<script>
-/* ---------- watermark math (same rules as core/payload.py, services/api/codebook.py, verdict.py) ---------- */
-const popc = x => { let c = 0; while (x) { x &= x - 1; c++; } return c; };
-const LEX = (() => { const c = []; for (let w = 0; w < 65536; w++) { let ok = true; for (const x of c) if (popc(w ^ x) < 6) { ok = false; break; } if (ok) c.push(w); } return c; })();
-const bitsOf = (w, n = 16) => Array.from({ length: n }, (_, i) => (w >> (n - 1 - i)) & 1);
-function crc3(h8) { let reg = h8 << 3; for (let s = 7; s >= 0; s--) if (reg & (1 << (s + 3))) reg ^= 0b1011 << s; return reg & 7; }
-function mulberry32(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
-
-const PEOPLE = [{ name: 'Amira', ix: 37 }, { name: 'Ben', ix: 90 }, { name: 'Chen', ix: 113 }].map(p => ({ ...p, code: bitsOf(LEX[p.ix]) }));
-const nameOf = ix => (PEOPLE.find(p => p.ix === ix) || {}).name || `student #${ix}`;
-const LEAKER = PEOPLE[1];
-
-/* illustrative leak from Ben: 14 of 16 positions seen, one weak wrong reading */
-const UNSEEN = [3, 11], NOISY = 6;
-const rnd = mulberry32(7);
-const LLR = LEAKER.code.map((b, p) => { const m = 3.5 + rnd() * 4.5; if (UNSEEN.includes(p)) return 0; if (p === NOISY) return (b ? -1 : 1) * 1.3; return (b ? 1 : -1) * m; });
-const OBS = [...Array(16).keys()].filter(p => !UNSEEN.includes(p));
-const BETA = 0.2121;
-const CANDS = LEX.slice(1).map((w, i) => ({ ix: i + 1, code: bitsOf(w) }));
-const scores = CANDS.map(c => c.code.reduce((s, b, p) => s + (2 * b - 1) * LLR[p], 0));
-const mx = Math.max(...scores), ex = scores.map(s => Math.exp(BETA * (s - mx))), Z = ex.reduce((a, b) => a + b, 0);
-const ranked = CANDS.map((c, i) => ({ ...c, post: ex[i] / Z })).sort((a, b) => b.post - a.post);
-const best = ranked[0], second = ranked[1];
-const disc = OBS.filter(p => best.code[p] !== second.code[p]).length;
-const agree = OBS.filter(p => best.code[p] === (LLR[p] > 0 ? 1 : 0)).length;
-
-/* ---------- deck engine ---------- */
-const stage = document.getElementById('stage');
-const slides = [...document.querySelectorAll('.slide')];
-let cur = 0, timers = [];
-const pad = n => String(n).padStart(2, '0');
-document.getElementById('tot').textContent = pad(slides.length);
-
-function fit() { const s = Math.min(innerWidth / 1600, innerHeight / 900); stage.style.transform = `translate(-50%,-50%) scale(${s})`; }
-addEventListener('resize', fit); fit();
-
-function every(ms, fn) { fn(); timers.push(setInterval(fn, ms)); }
-function later(ms, fn) { timers.push(setTimeout(fn, ms)); }
-
-function go(i) {
-  i = Math.max(0, Math.min(slides.length - 1, i));
-  timers.forEach(t => { clearInterval(t); clearTimeout(t); }); timers = [];
-  slides[cur].classList.remove('active');
-  cur = i;
-  void slides[cur].offsetWidth;            // restart the reveal animations
-  slides[cur].classList.add('active');
-  document.getElementById('cur').textContent = pad(cur + 1);
-  document.getElementById('progress').style.width = ((cur + 1) / slides.length * 100) + '%';
-  history.replaceState(null, '', '#' + (cur + 1));
-  const h = HOOKS[slides[cur].dataset.hook]; if (h) h(slides[cur]);
-}
-
-addEventListener('keydown', e => {
-  if (['ArrowRight', 'PageDown', ' ', 'Enter'].includes(e.key)) { e.preventDefault(); go(cur + 1); }
-  else if (['ArrowLeft', 'PageUp', 'Backspace'].includes(e.key)) { e.preventDefault(); go(cur - 1); }
-  else if (e.key === 'Home') go(0); else if (e.key === 'End') go(slides.length - 1);
-  else if (e.key.toLowerCase() === 'f') document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
-});
-stage.addEventListener('click', e => {
-  if (e.target.closest('button, a, .tile')) return;
-  const r = stage.getBoundingClientRect();
-  go(e.clientX - r.left < r.width * 0.3 ? cur - 1 : cur + 1);
-});
-let tx = null;
-addEventListener('touchstart', e => tx = e.touches[0].clientX, { passive: true });
-addEventListener('touchend', e => { if (tx === null) return; const dx = e.changedTouches[0].clientX - tx; if (Math.abs(dx) > 50) go(cur + (dx < 0 ? 1 : -1)); tx = null; });
-
-/* ---------- slide builders ---------- */
-function buildCells(id) {
-  const el = document.getElementById(id); const cells = [];
-  for (let i = 0; i < 64 * 36; i++) { const d = document.createElement('div'); if (Math.random() < .25) d.className = 'dim'; el.appendChild(d); cells.push(d); }
-  return cells;
-}
-const cells1 = buildCells('cells'), cells2 = buildCells('cells2');
-function flicker(cells) {
-  every(140, () => {
-    for (let n = 0; n < 26; n++) { const c = cells[Math.random() * cells.length | 0]; c.classList.add('on'); setTimeout(() => c.classList.remove('on'), 300 + Math.random() * 700); }
-  });
-}
-
-const segEl = (b, extra = '') => `<div class="seg ${b ? 'B' : 'A'} ${extra}">${b ? 'B' : 'A'}</div>`;
-document.getElementById('ideaRows').innerHTML = PEOPLE.map(p =>
-  `<div class="row"><div class="who">${p.name}<small>code #${p.ix}</small></div><div class="strip">${p.code.map(b => segEl(b)).join('')}</div></div>`).join('');
-document.getElementById('ideaAxis').innerHTML = [...Array(16).keys()].map(k => `<span>${k * 2}s</span>`).join('');
-
-const bitsEl = document.getElementById('bits');
-const groupOf = i => i < 4 ? 'g-pos' : i < 8 ? 'g-tag' : i < 11 ? 'g-crc' : 'g-var';
-bitsEl.innerHTML = [...Array(16).keys()].map(i => `<div class="bit ${groupOf(i)}"></div>`).join('');
-const TAG = 0xA;
-function renderPayload(k) {
-  const vb = LEAKER.code[k];
-  const h = (k << 4) | TAG, crc = crc3(h);
-  const bits = [...bitsOf(k, 4), ...bitsOf(TAG, 4), ...bitsOf(crc, 3), ...Array(5).fill(vb)];
-  [...bitsEl.children].forEach((el, i) => {
-    const v = String(bits[i]);
-    if (el.textContent !== v) { el.classList.remove('flip'); void el.offsetWidth; el.classList.add('flip'); }
-    el.textContent = v; el.classList.toggle('one', bits[i] === 1); el.classList.toggle('zero', bits[i] === 0);
-  });
-  document.getElementById('fPos').textContent = `segment ${k}`;
-  document.getElementById('fTag').textContent = `video tag ${TAG}`;
-  document.getElementById('fCrc').textContent = `${bitsOf(crc, 3).join('')} ✓`;
-  document.getElementById('fVar').textContent = `${vb ? 'B' : 'A'} (Ben's bit ${k})`;
-}
-
-const bc = document.getElementById('barcode');
-bc.innerHTML = LEX.map(w => `<div class="col">${bitsOf(w).map(b => `<i class="${b ? 'b' : ''}"></i>`).join('')}</div>`).join('');
-const cmpEl = document.getElementById('compare');
-function renderCompare(a, b) {
-  const A = bitsOf(LEX[a]), B = bitsOf(LEX[b]);
-  [...bc.children].forEach((c, i) => c.classList.toggle('x', i === a || i === b)); bc.classList.add('cmp');
-  cmpEl.innerHTML = [[a, A], [b, B]].map(([ix, code]) =>
-    `<div class="row"><div class="who" style="font-size:17px">${nameOf(ix)}<small>code #${ix}</small></div><div class="strip">${code.map((v, p) => segEl(v, A[p] !== B[p] ? 'diff' : '')).join('')}</div></div>`).join('');
-  document.getElementById('dist').textContent = popc(LEX[a] ^ LEX[b]);
-}
-
-const kGw = [...Array(16).keys()].find(k => k >= 5 && PEOPLE[0].code[k] !== PEOPLE[1].code[k]);
-document.querySelectorAll('.gk').forEach(e => e.textContent = kGw);
-const fileHtml = (p) => { const v = p.code[kGw] ? 'B' : 'A'; return [v, `<span>${kGw}_${v}.ts</span><small>→ ${p.name}</small>`]; };
-[['fileAmira', PEOPLE[0]], ['fileBen', PEOPLE[1]]].forEach(([id, p]) => { const [v, h] = fileHtml(p); const el = document.getElementById(id); el.classList.add(v); el.innerHTML = h; });
-
-document.getElementById('chart').innerHTML = LLR.map((v, p) => {
-  const seen = !UNSEEN.includes(p), hgt = Math.abs(v) / 8.5 * 140;
-  const lab = seen ? `<b style="color:${v > 0 ? 'var(--accent)' : 'var(--a)'}">${v > 0 ? 'B' : 'A'}</b>` : '<b style="color:var(--faint)">?</b>';
-  return `<div class="bar ${seen ? '' : 'unseen'}">${lab}<i class="${v >= 0 ? 'pos' : 'neg'}" style="height:${hgt}px;transition-delay:${p * 45}ms"></i><span>${p}</span></div>`;
-}).join('');
-const fmtP = p => p >= 0.9999 ? '> 99.99%' : p < 0.0001 ? '< 0.01%' : (p * 100).toFixed(2) + '%';
-document.getElementById('cands').innerHTML = ranked.slice(0, 5).map((c, i) =>
-  `<div class="cand ${i === 0 ? 'top' : ''}"><span>${nameOf(c.ix)}</span><span class="p">${fmtP(c.post)}</span><div class="meter"><i data-w="${Math.max(c.post * 100, 0.6)}"></i></div></div>`).join('');
-
-document.getElementById('gPost').textContent = fmtP(best.post);
-document.getElementById('gDisc').textContent = `${disc} positions`;
-document.getElementById('gMatch').textContent = `${agree} / ${OBS.length}`;
-
-/* ---------- per-slide animations, started when the slide opens ---------- */
-const HOOKS = {
-  title: () => flicker(cells1),
-  close: () => flicker(cells2),
-  idea: (s) => {
-    const strips = s.querySelectorAll('#ideaRows .strip'); let k = -1;
-    later(900, () => every(800, () => {
-      k = (k + 1) % 16;
-      strips.forEach(st => { st.classList.add('playing'); [...st.children].forEach((c, i) => c.classList.toggle('now', i === k)); });
-      document.getElementById('ideaFill').style.width = ((k + 1) / 16 * 100) + '%';
-      document.getElementById('ideaTime').textContent = `0:${pad(k * 2)}`;
-      document.getElementById('ideaNow').textContent = `segment ${k}: ` + PEOPLE.map(p => `${p.name} ← ${p.code[k] ? 'B' : 'A'}`).join('   ');
-    }));
-  },
-  payload: () => { let k = 0; renderPayload(0); later(1200, () => every(1500, () => renderPayload(k = (k + 1) % 16))); },
-  codebook: () => {
-    bc.classList.remove('cmp'); [...bc.children].forEach(c => c.classList.remove('x'));
-    renderCompare(PEOPLE[0].ix, PEOPLE[1].ix);
-    later(2600, () => every(2600, () => { const a = 1 + (Math.random() * 127 | 0); let b; do { b = 1 + (Math.random() * 127 | 0); } while (b === a); renderCompare(a, b); }));
-  },
-  forensics: (s) => {
-    const chart = document.getElementById('chart'), steps = s.querySelectorAll('.step'), meters = s.querySelectorAll('.cand .meter i');
-    chart.classList.remove('grow'); steps.forEach(x => x.classList.remove('on')); meters.forEach(m => m.style.width = 0);
-    steps.forEach((x, i) => later(500 + i * 380, () => x.classList.add('on')));
-    later(1700, () => chart.classList.add('grow'));
-    later(2700, () => meters.forEach(m => m.style.width = m.dataset.w + '%'));
-  },
-  verdict: (s) => {
-    const gates = s.querySelectorAll('.gate'), stamp = document.getElementById('stamp');
-    gates.forEach(g => g.classList.remove('pass')); stamp.classList.remove('show');
-    const ok = [best.post >= 0.95, disc >= 3, agree >= 0.8 * OBS.length];
-    gates.forEach((g, i) => later(1100 + i * 600, () => g.classList.toggle('pass', ok[i])));
-    const named = ok.every(Boolean);
-    stamp.textContent = named ? 'IDENTIFIED' : 'INCONCLUSIVE';
-    later(1100 + 3 * 600 + 200, () => stamp.classList.add('show'));
-  },
-};
-
-go(Math.max(0, (parseInt(location.hash.slice(1)) || 1) - 1));
-</script>
+<script src="js/diagrams.js"></script>
+<script src="js/deck.js"></script>
 </body>
 </html>
