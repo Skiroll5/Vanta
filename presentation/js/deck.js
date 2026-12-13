@@ -161,6 +161,12 @@
     } else if (e.key === 'f' || e.key === 'F') {
       e.preventDefault()
       toggleFullscreen()
+    } else if (e.key === 't' || e.key === 'T') {
+      e.preventDefault()
+      toggleTimer()
+    } else if (e.key === 'r' || e.key === 'R') {
+      e.preventDefault()
+      resetTimer()
     }
   })
 
@@ -211,4 +217,50 @@
     })
   })
   if (segButtons.length) setSegmentDemo(7)
+
+  const TIMER_MS_PER_SEC = 1000
+  const btnTimer = document.getElementById('btn-timer')
+  const btnTimerReset = document.getElementById('btn-timer-reset')
+  const timerValEl = document.getElementById('hud-timer-val')
+
+  let timerRunning = false
+  let timerStartReal = 0
+  let timerAccumReal = 0
+  let timerInterval = null
+
+  function renderTimer() {
+    const totalRealMs = timerAccumReal + (timerRunning ? performance.now() - timerStartReal : 0)
+    const shownSec = Math.floor(totalRealMs / TIMER_MS_PER_SEC)
+    const mm = String(Math.floor(shownSec / 60)).padStart(2, '0')
+    const ss = String(shownSec % 60).padStart(2, '0')
+    if (timerValEl) timerValEl.textContent = `${mm}:${ss}`
+    if (btnTimer) btnTimer.classList.toggle('running', timerRunning)
+  }
+
+  function toggleTimer() {
+    if (timerRunning) {
+      timerAccumReal += performance.now() - timerStartReal
+      timerRunning = false
+      clearInterval(timerInterval)
+      timerInterval = null
+    } else {
+      timerStartReal = performance.now()
+      timerRunning = true
+      timerInterval = setInterval(renderTimer, 150)
+    }
+    renderTimer()
+  }
+
+  function resetTimer() {
+    timerRunning = false
+    timerAccumReal = 0
+    timerStartReal = 0
+    clearInterval(timerInterval)
+    timerInterval = null
+    renderTimer()
+  }
+
+  btnTimer?.addEventListener('click', (e) => { e.currentTarget.blur(); toggleTimer() })
+  btnTimerReset?.addEventListener('click', (e) => { e.currentTarget.blur(); resetTimer() })
+  renderTimer()
 })()

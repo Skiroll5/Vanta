@@ -74,39 +74,31 @@
       <div class="cover-panel" style="padding:30px 32px">
         <div class="cover-panel-head" style="margin-bottom:18px">
           <span class="mono" style="font-size:12px;font-weight:700;color:var(--dark-ink);letter-spacing:0.08em">STRUTTURA DELLA PRESENTAZIONE</span>
-          <span class="mono" style="font-size:11.5px;color:var(--dark-faint)">14 SLIDE</span>
+          <span class="mono" style="font-size:11.5px;color:var(--dark-faint)">10 SLIDE</span>
         </div>
 
         <div style="display:flex;flex-direction:column;gap:14px">
           <div style="display:grid;grid-template-columns:46px 1fr;gap:14px;align-items:start;padding-bottom:14px;border-bottom:1px solid var(--dark-border)">
-            <span class="mono" style="font-size:12px;font-weight:700;color:var(--dark-indigo);padding-top:2px">02–05</span>
+            <span class="mono" style="font-size:12px;font-weight:700;color:var(--dark-indigo);padding-top:2px">02–06</span>
             <div>
-              <div style="font-size:15.5px;font-weight:700;color:var(--dark-ink)">Problema, soluzione e attori</div>
-              <div style="font-size:13px;color:var(--dark-muted);margin-top:2px">Il contesto, le possibili soluzioni, la proposta e i casi d'uso</div>
+              <div style="font-size:15.5px;font-weight:700;color:var(--dark-ink)">Attori, problema e soluzione</div>
+              <div style="font-size:13px;color:var(--dark-muted);margin-top:2px">I casi d'uso, il contesto, le possibili soluzioni e la proposta</div>
             </div>
           </div>
 
           <div style="display:grid;grid-template-columns:46px 1fr;gap:14px;align-items:start;padding-bottom:14px;border-bottom:1px solid var(--dark-border)">
-            <span class="mono" style="font-size:12px;font-weight:700;color:var(--dark-indigo);padding-top:2px">06–10</span>
+            <span class="mono" style="font-size:12px;font-weight:700;color:var(--dark-indigo);padding-top:2px">07–09</span>
             <div>
-              <div style="font-size:15.5px;font-weight:700;color:var(--dark-ink)">Architettura e funzionamento</div>
-              <div style="font-size:13px;color:var(--dark-muted);margin-top:2px">Stack tecnologico, architettura di sistema, elaborazione e streaming</div>
-            </div>
-          </div>
-
-          <div style="display:grid;grid-template-columns:46px 1fr;gap:14px;align-items:start;padding-bottom:14px;border-bottom:1px solid var(--dark-border)">
-            <span class="mono" style="font-size:12px;font-weight:700;color:var(--dark-teal);padding-top:2px">11–12</span>
-            <div>
-              <div style="font-size:15.5px;font-weight:700;color:var(--dark-ink)">Codice e database</div>
-              <div style="font-size:13px;color:var(--dark-muted);margin-top:2px">Struttura del repository e progettazione del database</div>
+              <div style="font-size:15.5px;font-weight:700;color:var(--dark-ink)">Stack e funzionamento</div>
+              <div style="font-size:13px;color:var(--dark-muted);margin-top:2px">Stack tecnologico, elaborazione asincrona e streaming</div>
             </div>
           </div>
 
           <div style="display:grid;grid-template-columns:46px 1fr;gap:14px;align-items:start">
-            <span class="mono" style="font-size:12px;font-weight:700;color:var(--dark-teal);padding-top:2px">13–14</span>
+            <span class="mono" style="font-size:12px;font-weight:700;color:var(--dark-teal);padding-top:2px">10</span>
             <div>
-              <div style="font-size:15.5px;font-weight:700;color:var(--dark-ink)">Limiti e conclusione</div>
-              <div style="font-size:13px;color:var(--dark-muted);margin-top:2px">Limiti attuali del sistema e repository del progetto</div>
+              <div style="font-size:15.5px;font-weight:700;color:var(--dark-ink)">Conclusione</div>
+              <div style="font-size:13px;color:var(--dark-muted);margin-top:2px">Repository GitHub e demo live</div>
             </div>
           </div>
         </div>
@@ -124,12 +116,47 @@
 </section>
 
 <!-- ======================================================================
-     SLIDE 02 · IL PROBLEMA
+     SLIDE 02 · ATTORI E CASI D'USO (UML)
+     ====================================================================== -->
+<section class="slide" data-tag="Attori e Casi d'Uso" data-title="Diagramma UML dei Casi d'Uso e gerarchia ruoli">
+  <header class="slide-head">
+    <div class="slide-tag">
+      <span class="slide-num">02</span>
+      <span>Attori e Casi d'Uso · UML</span>
+    </div>
+    <div class="brand-mini">
+      <svg width="20" height="20" style="color:var(--indigo)"><use href="#vanta-logo"/></svg>
+      <span>vanta</span><span class="learn">learn</span>
+    </div>
+  </header>
+
+  <div class="slide-body">
+    <div class="title-row">
+      <h2 class="slide-title">Tre ruoli utente, confini netti, un sistema GPU esterno.</h2>
+      <p class="slide-sub">La gerarchia dei ruoli mantiene chiari i permessi applicativi, mentre le operazioni multimediali pesanti vengono delegate a servizi interni inclusi.</p>
+    </div>
+
+    <div class="diagram-frame" style="flex:1;padding:18px 24px">
+      <svg id="svg-uml" viewBox="0 0 1320 550" preserveAspectRatio="xMidYMid meet"></svg>
+    </div>
+  </div>
+
+  <footer class="slide-foot">
+    <div class="takeaway">
+      <span class="takeaway-dot"></span>
+      <span>Admin generalizza Docente, mentre streaming A/B, embedding e analisi forense sono incapsulati come flussi «include» di sistema.</span>
+    </div>
+    <div class="wm-ribbon"></div>
+  </footer>
+</section>
+
+<!-- ======================================================================
+     SLIDE 03 · IL PROBLEMA
      ====================================================================== -->
 <section class="slide" data-tag="Il Problema" data-title="Perché l'accesso al video permette sempre di copiarlo">
   <header class="slide-head">
     <div class="slide-tag">
-      <span class="slide-num">02</span>
+      <span class="slide-num">03</span>
       <span>Il Problema</span>
     </div>
     <div class="brand-mini">
@@ -221,12 +248,12 @@
 </section>
 
 <!-- ======================================================================
-     SLIDE 03 · UNA POSSIBILE SOLUZIONE (Approccio diretto e limite)
+     SLIDE 04 · UNA POSSIBILE SOLUZIONE (Approccio diretto e limite)
      ====================================================================== -->
 <section class="slide" data-tag="Una Possibile Soluzione" data-title="Watermarking individuale e perché non scala">
   <header class="slide-head">
     <div class="slide-tag">
-      <span class="slide-num">03</span>
+      <span class="slide-num">04</span>
       <span>Una Possibile Soluzione</span>
     </div>
     <div class="brand-mini">
@@ -253,14 +280,14 @@
           <div class="mono" style="font-size:34px;font-weight:600;color:var(--faint)">×</div>
 
           <div>
-            <div class="mono" style="font-size:64px;font-weight:800;line-height:1;color:var(--ink);letter-spacing:-0.04em">20</div>
+            <div class="mono" style="font-size:64px;font-weight:800;line-height:1;color:var(--ink);letter-spacing:-0.04em">67</div>
             <div style="font-size:15px;color:var(--muted);margin-top:10px">lezioni del corso</div>
           </div>
 
           <div class="mono" style="font-size:34px;font-weight:600;color:var(--faint)">=</div>
 
           <div style="padding:18px 24px;border-radius:12px;background:var(--crimson-soft);border:1px solid var(--crimson-border)">
-            <div class="mono" style="font-size:64px;font-weight:800;line-height:1;color:var(--crimson);letter-spacing:-0.04em">2.400</div>
+            <div class="mono" style="font-size:64px;font-weight:800;line-height:1;color:var(--crimson);letter-spacing:-0.04em">8.040</div>
             <div style="font-size:15px;color:var(--ink-2);font-weight:600;margin-top:10px">codifiche GPU e copie video</div>
           </div>
         </div>
@@ -299,12 +326,12 @@
 </section>
 
 <!-- ======================================================================
-     SLIDE 04 · LA SOLUZIONE DI VANTA (Watermarking A/B)
+     SLIDE 05 · LA SOLUZIONE DI VANTA (Watermarking A/B)
      ====================================================================== -->
 <section class="slide" data-tag="La Soluzione di Vanta" data-title="Watermarking A/B a costo costante">
   <header class="slide-head">
     <div class="slide-tag">
-      <span class="slide-num">04</span>
+      <span class="slide-num">05</span>
       <span>La Soluzione di Vanta · Watermarking A/B</span>
     </div>
     <div class="brand-mini">
@@ -324,8 +351,8 @@
       <div style="display:grid;grid-template-columns:1fr 1fr 1fr;padding:0">
         <div style="padding-right:32px">
           <div style="display:flex;align-items:baseline;gap:12px">
-            <span class="mono" style="font-size:48px;font-weight:800;line-height:1;color:var(--teal);letter-spacing:-0.04em">40</span>
-            <span class="mono" style="font-size:16px;color:var(--faint);text-decoration:line-through">2.400</span>
+            <span class="mono" style="font-size:48px;font-weight:800;line-height:1;color:var(--teal);letter-spacing:-0.04em">134</span>
+            <span class="mono" style="font-size:16px;color:var(--faint);text-decoration:line-through">8.040</span>
           </div>
           <div style="font-size:15px;font-weight:700;color:var(--ink);margin-top:8px">Codifiche GPU totali</div>
           <div style="font-size:13.5px;color:var(--muted);margin-top:2px">2 varianti per lezione, costo fisso O(2 × L)</div>
@@ -391,192 +418,12 @@
 </section>
 
 <!-- ======================================================================
-     SLIDE 04 · ATTORI E CASI D'USO (UML)
-     ====================================================================== -->
-<section class="slide" data-tag="Attori e Casi d'Uso" data-title="Diagramma UML dei Casi d'Uso e gerarchia ruoli">
-  <header class="slide-head">
-    <div class="slide-tag">
-      <span class="slide-num">05</span>
-      <span>Attori e Casi d'Uso · UML</span>
-    </div>
-    <div class="brand-mini">
-      <svg width="20" height="20" style="color:var(--indigo)"><use href="#vanta-logo"/></svg>
-      <span>vanta</span><span class="learn">learn</span>
-    </div>
-  </header>
-
-  <div class="slide-body">
-    <div class="title-row">
-      <h2 class="slide-title">Tre ruoli utente, confini netti, un sistema GPU esterno.</h2>
-      <p class="slide-sub">La gerarchia dei ruoli mantiene chiari i permessi applicativi, mentre le operazioni multimediali pesanti vengono delegate a servizi interni inclusi.</p>
-    </div>
-
-    <div class="diagram-frame" style="flex:1;padding:18px 24px">
-      <svg id="svg-uml" viewBox="0 0 1320 550" preserveAspectRatio="xMidYMid meet"></svg>
-    </div>
-  </div>
-
-  <footer class="slide-foot">
-    <div class="takeaway">
-      <span class="takeaway-dot"></span>
-      <span>Admin generalizza Docente, mentre streaming A/B, embedding e analisi forense sono incapsulati come flussi «include» di sistema.</span>
-    </div>
-    <div class="wm-ribbon"></div>
-  </footer>
-</section>
-
-<!-- ======================================================================
-     SLIDE 06 · STACK TECNOLOGICO PER LIVELLO
-     ====================================================================== -->
-<section class="slide" data-tag="Stack Tecnologico" data-title="Scelte tecnologiche sui sei livelli applicativi">
-  <header class="slide-head">
-    <div class="slide-tag">
-      <span class="slide-num">06</span>
-      <span>Stack Tecnologico per Livello</span>
-    </div>
-    <div class="brand-mini">
-      <svg width="20" height="20" style="color:var(--indigo)"><use href="#vanta-logo"/></svg>
-      <span>vanta</span><span class="learn">learn</span>
-    </div>
-  </header>
-
-  <div class="slide-body">
-    <div class="title-row">
-      <h2 class="slide-title">Stack tecnologico del sistema.</h2>
-      <p class="slide-sub">Le tecnologie adottate nei sei livelli applicativi e il ruolo di ciascuna.</p>
-    </div>
-
-    <div class="content" style="justify-content:center">
-      <table class="stack-table">
-        <thead>
-          <tr>
-            <th>Livello</th>
-            <th>Tecnologie</th>
-            <th>Motivazione progettuale</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td><span class="layer-dot" style="background:#4f46e5"></span>Frontend</td>
-            <td>React 19 · TypeScript 7 · Vite 8 · React Router 8 · Tailwind CSS 4 · shadcn/ui · hls.js · nginx</td>
-            <td>SPA tipizzata; <span class="code-chip">hls.js</span> riproduce HLS su ogni browser con overlay canvas anti-manomissione.</td>
-          </tr>
-          <tr>
-            <td><span class="layer-dot" style="background:#6366f1"></span>Backend API</td>
-            <td>Python 3.12 · FastAPI · SQLAlchemy 2 (async) + asyncpg · Alembic · PyJWT · bcrypt · aio-pika · boto3 · NumPy</td>
-            <td>I/O non bloccante per servire i segmenti HLS e calcolare il verdetto forense.</td>
-          </tr>
-          <tr>
-            <td><span class="layer-dot" style="background:#0d8a7e"></span>Video e AI</td>
-            <td>Modal (NVIDIA T4) · Meta VideoSeal &amp; AudioSeal · PyTorch · FFmpeg (H.264 / AAC, HLS MPEG-TS)</td>
-            <td>Watermark video+audio resistenti a ricodifica e screen recording; pesi pre-caricati nell'immagine (~7 s boot).</td>
-          </tr>
-          <tr>
-            <td><span class="layer-dot" style="background:#c26d0a"></span>Dati e Messaggi</td>
-            <td>PostgreSQL 17 · RabbitMQ 4 (code quorum, DLX) · SeaweedFS (API S3)</td>
-            <td>Database relazionale per utenti, corsi e indagini; code affidabili per i job GPU; storage S3 per i video.</td>
-          </tr>
-          <tr>
-            <td><span class="layer-dot" style="background:#334155"></span>Infrastruttura</td>
-            <td>Docker Compose · nginx · Caddy (TLS automatico sul VPS)</td>
-            <td>Orchestrazione dei servizi containerizzati; reverse proxy e endpoint S3 HTTPS sul VPS per Modal.</td>
-          </tr>
-          <tr>
-            <td><span class="layer-dot" style="background:#0284c7"></span>Osservabilità</td>
-            <td>Grafana 13 · Loki · Grafana Alloy</td>
-            <td>Log JSON strutturati correlati per <span class="code-chip">video_id</span> / <span class="code-chip">case_id</span> con dashboard preconfigurata.</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-  </div>
-
-  <footer class="slide-foot">
-    <div class="takeaway">
-      <span class="takeaway-dot"></span>
-      <span>Python asincrono, watermarking neurale video+audio, code quorum e storage S3 compongono uno stack coerente con lo streaming.</span>
-    </div>
-    <div class="wm-ribbon"></div>
-  </footer>
-</section>
-
-<!-- ======================================================================
-     SLIDE 07 · ARCHITETTURA DI SISTEMA
-     ====================================================================== -->
-<section class="slide" data-tag="Architettura" data-title="Architettura a livelli e separazione piano dati/controllo">
-  <header class="slide-head">
-    <div class="slide-tag">
-      <span class="slide-num">07</span>
-      <span>Architettura di Sistema</span>
-    </div>
-    <div class="brand-mini">
-      <svg width="20" height="20" style="color:var(--indigo)"><use href="#vanta-logo"/></svg>
-      <span>vanta</span><span class="learn">learn</span>
-    </div>
-  </header>
-
-  <div class="slide-body">
-    <div class="title-row" style="margin-bottom:18px">
-      <h2 class="slide-title">Architettura del sistema: servizi locali e GPU serverless.</h2>
-      <p class="slide-sub">I servizi applicativi girano in Docker Compose; i container Modal elaborano i video leggendo e scrivendo direttamente su SeaweedFS (S3).</p>
-    </div>
-
-    <div class="diagram-frame" style="flex:1;padding:18px 22px">
-      <svg id="svg-arch" viewBox="0 0 1485 406" preserveAspectRatio="xMidYMid meet"></svg>
-    </div>
-  </div>
-
-  <footer class="slide-foot">
-    <div class="takeaway">
-      <span class="takeaway-dot"></span>
-      <span>Messaggi di controllo su RabbitMQ, trasferimento video diretto su S3 e segreti confinati esclusivamente in FastAPI.</span>
-    </div>
-    <div class="wm-ribbon"></div>
-  </footer>
-</section>
-
-<!-- ======================================================================
-     SLIDE 08 · FLUSSO DI UPLOAD E INGESTIONE (Sequence Diagram)
-     ====================================================================== -->
-<section class="slide" data-tag="Flusso di Upload" data-title="Ingestione asincrona con RabbitMQ, Worker e Modal GPU">
-  <header class="slide-head">
-    <div class="slide-tag">
-      <span class="slide-num">08</span>
-      <span>Flusso di Upload e Ingestione</span>
-    </div>
-    <div class="brand-mini">
-      <svg width="20" height="20" style="color:var(--indigo)"><use href="#vanta-logo"/></svg>
-      <span>vanta</span><span class="learn">learn</span>
-    </div>
-  </header>
-
-  <div class="slide-body">
-    <div class="title-row" style="margin-bottom:18px">
-      <h2 class="slide-title">Flusso di caricamento ed elaborazione di una lezione.</h2>
-      <p class="slide-sub">FastAPI salva il file originale e pubblica il job su RabbitMQ; worker e Modal (4× T4) producono in background i segmenti A e B.</p>
-    </div>
-
-    <div class="diagram-frame" style="flex:1;padding:18px 24px">
-      <svg id="svg-seq" viewBox="0 0 1490 534" preserveAspectRatio="xMidYMid meet"></svg>
-    </div>
-  </div>
-
-  <footer class="slide-foot">
-    <div class="takeaway">
-      <span class="takeaway-dot"></span>
-      <span>L'HTTP risponde subito con 201 Created: RabbitMQ disaccoppia upload, avanzamento in tempo reale ed elaborazione GPU.</span>
-    </div>
-    <div class="wm-ribbon"></div>
-  </footer>
-</section>
-
-<!-- ======================================================================
-     SLIDE 09 · COSTRUZIONE DEL WATERMARK (16 bit, posizionamento, ripetizione)
+     SLIDE 06 · COSTRUZIONE DEL WATERMARK (16 bit, posizionamento, ripetizione)
      ====================================================================== -->
 <section class="slide" data-tag="Costruzione Watermark" data-title="Struttura a 16 bit, posizionamento e ripetizione">
   <header class="slide-head">
     <div class="slide-tag">
-      <span class="slide-num">09</span>
+      <span class="slide-num">06</span>
       <span>Costruzione del Watermark · 16 Bit e Ripetizione</span>
     </div>
     <div class="brand-mini">
@@ -669,7 +516,7 @@
         </div>
       </div>
 
-      <!-- Come viene scritto e ripetuto: tre tracce allineate, visive e leggere -->
+      <!-- Come viene scritto e ripetuto: tracce allineate, visive e leggere -->
       <div style="display:flex;flex-direction:column;gap:14px;padding-top:24px;border-top:1px solid var(--border)">
         <!-- Traccia 1: VideoSeal 256 bit = 16 x 16 -->
         <div style="display:grid;grid-template-columns:195px 1fr 220px;align-items:center;gap:22px">
@@ -723,12 +570,122 @@
 </section>
 
 <!-- ======================================================================
-     SLIDE 10 · STREAMING HLS PERSONALIZZATO (Playlist unica)
+     SLIDE 07 · STACK TECNOLOGICO PER LIVELLO
+     ====================================================================== -->
+<section class="slide" data-tag="Stack Tecnologico" data-title="Scelte tecnologiche sui sei livelli applicativi">
+  <header class="slide-head">
+    <div class="slide-tag">
+      <span class="slide-num">07</span>
+      <span>Stack Tecnologico per Livello</span>
+    </div>
+    <div class="brand-mini">
+      <svg width="20" height="20" style="color:var(--indigo)"><use href="#vanta-logo"/></svg>
+      <span>vanta</span><span class="learn">learn</span>
+    </div>
+  </header>
+
+  <div class="slide-body">
+    <div class="title-row">
+      <h2 class="slide-title">Stack tecnologico del sistema.</h2>
+      <p class="slide-sub">Le tecnologie adottate nei sei livelli applicativi e il ruolo di ciascuna.</p>
+    </div>
+
+    <div class="content" style="justify-content:center">
+      <table class="stack-table">
+        <thead>
+          <tr>
+            <th>Livello</th>
+            <th>Tecnologie</th>
+            <th>Motivazione progettuale</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><span class="layer-dot" style="background:#4f46e5"></span>Frontend</td>
+            <td>React 19 · TypeScript 7 · Vite 8 · React Router 8 · Tailwind CSS 4 · shadcn/ui · hls.js · nginx</td>
+            <td>SPA tipizzata; <span class="code-chip">hls.js</span> riproduce HLS su ogni browser con overlay canvas anti-manomissione.</td>
+          </tr>
+          <tr>
+            <td><span class="layer-dot" style="background:#6366f1"></span>Backend API</td>
+            <td>Python 3.12 · FastAPI · SQLAlchemy 2 (async) + asyncpg · Alembic · PyJWT · bcrypt · aio-pika · boto3 · NumPy</td>
+            <td>I/O non bloccante per servire i segmenti HLS e calcolare il verdetto forense.</td>
+          </tr>
+          <tr>
+            <td><span class="layer-dot" style="background:#0d8a7e"></span>Video e AI</td>
+            <td>Modal (NVIDIA T4) · Meta VideoSeal &amp; AudioSeal · PyTorch · FFmpeg (H.264 / AAC, HLS MPEG-TS)</td>
+            <td>Watermark video+audio resistenti a ricodifica e screen recording; pesi pre-caricati nell'immagine (~7 s boot).</td>
+          </tr>
+          <tr>
+            <td><span class="layer-dot" style="background:#c26d0a"></span>Dati e Messaggi</td>
+            <td>PostgreSQL 17 · RabbitMQ 4 (code quorum, DLX) · SeaweedFS (API S3)</td>
+            <td>Database relazionale per utenti, corsi e indagini; code affidabili per i job GPU; storage S3 per i video.</td>
+          </tr>
+          <tr>
+            <td><span class="layer-dot" style="background:#334155"></span>Infrastruttura</td>
+            <td>Docker Compose · nginx · Caddy (TLS automatico sul VPS)</td>
+            <td>Orchestrazione dei servizi containerizzati; reverse proxy e endpoint S3 HTTPS sul VPS per Modal.</td>
+          </tr>
+          <tr>
+            <td><span class="layer-dot" style="background:#0284c7"></span>Osservabilità</td>
+            <td>Grafana 13 · Loki · Grafana Alloy</td>
+            <td>Log JSON strutturati correlati per <span class="code-chip">video_id</span> / <span class="code-chip">case_id</span> con dashboard preconfigurata.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <footer class="slide-foot">
+    <div class="takeaway">
+      <span class="takeaway-dot"></span>
+      <span>Python asincrono, watermarking neurale video+audio, code quorum e storage S3 compongono uno stack coerente con lo streaming.</span>
+    </div>
+    <div class="wm-ribbon"></div>
+  </footer>
+</section>
+
+<!-- ======================================================================
+     SLIDE 08 · FLUSSO DI UPLOAD E INGESTIONE (Sequence Diagram)
+     ====================================================================== -->
+<section class="slide" data-tag="Flusso di Upload" data-title="Ingestione asincrona con RabbitMQ, Worker e Modal GPU">
+  <header class="slide-head">
+    <div class="slide-tag">
+      <span class="slide-num">08</span>
+      <span>Flusso di Upload e Ingestione</span>
+    </div>
+    <div class="brand-mini">
+      <svg width="20" height="20" style="color:var(--indigo)"><use href="#vanta-logo"/></svg>
+      <span>vanta</span><span class="learn">learn</span>
+    </div>
+  </header>
+
+  <div class="slide-body">
+    <div class="title-row" style="margin-bottom:18px">
+      <h2 class="slide-title">Flusso di caricamento ed elaborazione di una lezione.</h2>
+      <p class="slide-sub">FastAPI salva il file originale e pubblica il job su RabbitMQ; worker e Modal (4× T4) producono in background i segmenti A e B.</p>
+    </div>
+
+    <div class="diagram-frame" style="flex:1;padding:18px 24px">
+      <svg id="svg-seq" viewBox="0 0 1490 534" preserveAspectRatio="xMidYMid meet"></svg>
+    </div>
+  </div>
+
+  <footer class="slide-foot">
+    <div class="takeaway">
+      <span class="takeaway-dot"></span>
+      <span>L'HTTP risponde subito con 201 Created: RabbitMQ disaccoppia upload, avanzamento in tempo reale ed elaborazione GPU.</span>
+    </div>
+    <div class="wm-ribbon"></div>
+  </footer>
+</section>
+
+<!-- ======================================================================
+     SLIDE 09 · STREAMING HLS PERSONALIZZATO (Playlist unica)
      ====================================================================== -->
 <section class="slide" data-tag="Streaming HLS" data-title="Playlist HLS unica e selezione A/B lato server">
   <header class="slide-head">
     <div class="slide-tag">
-      <span class="slide-num">10</span>
+      <span class="slide-num">09</span>
       <span>Streaming HLS · Playlist Unica</span>
     </div>
     <div class="brand-mini">
@@ -840,259 +797,12 @@
 </section>
 
 <!-- ======================================================================
-     SLIDE 11 · STRUTTURA DEL REPOSITORY
-     ====================================================================== -->
-<section class="slide" data-tag="Struttura Repo" data-title="Organizzazione del repository monorepo">
-  <header class="slide-head">
-    <div class="slide-tag">
-      <span class="slide-num">11</span>
-      <span>Struttura del Repository</span>
-    </div>
-    <div class="brand-mini">
-      <svg width="20" height="20" style="color:var(--indigo)"><use href="#vanta-logo"/></svg>
-      <span>vanta</span><span class="learn">learn</span>
-    </div>
-  </header>
-
-  <div class="slide-body">
-    <div class="title-row" style="margin-bottom:24px">
-      <h2 class="slide-title">Struttura del repository.</h2>
-      <p class="slide-sub">Un unico monorepo che separa interfaccia, API, worker, calcolo GPU e libreria di watermarking condivisa.</p>
-    </div>
-
-    <div style="display:grid;grid-template-columns:0.95fr 1.05fr;gap:40px;flex:1;min-height:0;align-items:center">
-      <!-- Sinistra: albero pulito del repository -->
-      <div class="tree-panel" style="padding:26px 30px;font-size:14px;line-height:1.68">
-        <pre><span class="dir">vanta/</span>
-├── <span class="dir">web/</span>
-│   ├── <span class="file">src/</span>  <span class="cmt">(pages, components, hooks, lib)</span>
-│   └── <span class="file">nginx.conf</span>
-├── <span class="dir">services/api/</span>
-│   ├── <span class="file">routes/</span>  <span class="cmt">(courses, videos, playback, cases, users)</span>
-│   ├── <span class="file">alembic/</span>  <span class="cmt">(11 migrazioni)</span>
-│   ├── <span class="file">tests/</span>  <span class="cmt">(203 casi pytest)</span>
-│   └── <span class="file">auth.py · codebook.py · verdict.py · models.py</span>
-├── <span class="dir">worker/</span>
-│   └── <span class="file">ingest.py · forensic.py · bus.py · modal_runner.py</span>
-├── <span class="dir">modal_app/</span>
-│   └── <span class="file">app.py</span>
-├── <span class="teal">core/</span>
-│   └── <span class="file">payload.py · embed.py · detect.py · clock.py · hls.py</span>
-├── <span class="dir">infra/</span>
-│   └── <span class="file">rabbitmq/ · grafana/ · loki/ · alloy/ · vps/</span>
-└── <span class="file">docker-compose.yml</span></pre>
-      </div>
-
-      <!-- Destra: legenda pulita delle cartelle, senza card -->
-      <div style="display:flex;flex-direction:column">
-        <div style="display:grid;grid-template-columns:185px 1fr;gap:16px;align-items:baseline;padding:15px 0;border-bottom:1px solid var(--border)">
-          <span class="mono" style="font-size:14.5px;font-weight:700;color:var(--indigo)">web/</span>
-          <span style="font-size:14.5px;color:var(--ink-2)">Frontend React 19, player <span class="code-chip">hls.js</span> e configurazione <span class="code-chip">nginx</span>.</span>
-        </div>
-
-        <div style="display:grid;grid-template-columns:185px 1fr;gap:16px;align-items:baseline;padding:15px 0;border-bottom:1px solid var(--border)">
-          <span class="mono" style="font-size:14.5px;font-weight:700;color:var(--indigo)">services/api/</span>
-          <span style="font-size:14.5px;color:var(--ink-2)">Backend FastAPI: autenticazione, RBAC, streaming HLS, verdetti e test.</span>
-        </div>
-
-        <div style="display:grid;grid-template-columns:185px 1fr;gap:16px;align-items:baseline;padding:15px 0;border-bottom:1px solid var(--border)">
-          <span class="mono" style="font-size:14.5px;font-weight:700;color:var(--amber)">worker/</span>
-          <span style="font-size:14.5px;color:var(--ink-2)">Worker asincroni stateless tra RabbitMQ e i job GPU su Modal.</span>
-        </div>
-
-        <div style="display:grid;grid-template-columns:185px 1fr;gap:16px;align-items:baseline;padding:15px 0;border-bottom:1px solid var(--border)">
-          <span class="mono" style="font-size:14.5px;font-weight:700;color:var(--teal)">modal_app/</span>
-          <span style="font-size:14.5px;color:var(--ink-2)">Funzioni GPU serverless (NVIDIA T4) per embedding A/B e rilevamento.</span>
-        </div>
-
-        <div style="display:grid;grid-template-columns:185px 1fr;gap:16px;align-items:baseline;padding:15px 0;border-bottom:1px solid var(--border)">
-          <span class="mono" style="font-size:14.5px;font-weight:700;color:var(--teal-dark)">core/</span>
-          <span style="font-size:14.5px;color:var(--ink-2)">Libreria Python condivisa per formato a 16 bit, embedding, clock e HLS.</span>
-        </div>
-
-        <div style="display:grid;grid-template-columns:185px 1fr;gap:16px;align-items:baseline;padding:15px 0;border-bottom:1px solid var(--border)">
-          <span class="mono" style="font-size:14.5px;font-weight:700;color:var(--muted)">infra/</span>
-          <span style="font-size:14.5px;color:var(--ink-2)">Definizioni RabbitMQ, stack log Grafana/Loki/Alloy e Caddy VPS.</span>
-        </div>
-
-        <div style="display:grid;grid-template-columns:185px 1fr;gap:16px;align-items:baseline;padding:15px 0">
-          <span class="mono" style="font-size:14.5px;font-weight:700;color:var(--ink)">docker-compose.yml</span>
-          <span style="font-size:14.5px;color:var(--ink-2)">Orchestrazione completa dei container in locale.</span>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <footer class="slide-foot">
-    <div class="takeaway">
-      <span class="takeaway-dot"></span>
-      <span>Ogni componente ha una cartella dedicata, mentre core/ garantisce lo stesso formato del watermark tra codifica e rilevamento.</span>
-    </div>
-    <div class="wm-ribbon"></div>
-  </footer>
-</section>
-
-<!-- ======================================================================
-     SLIDE 12 · PROGETTAZIONE DEL DATABASE (Diagramma ER)
-     ====================================================================== -->
-<section class="slide" data-tag="Database" data-title="Schema ER PostgreSQL 17 e migrazioni Alembic">
-  <header class="slide-head">
-    <div class="slide-tag">
-      <span class="slide-num">12</span>
-      <span>Progettazione del Database · PostgreSQL 17</span>
-    </div>
-    <div class="brand-mini">
-      <svg width="20" height="20" style="color:var(--indigo)"><use href="#vanta-logo"/></svg>
-      <span>vanta</span><span class="learn">learn</span>
-    </div>
-  </header>
-
-  <div class="slide-body">
-    <div class="title-row">
-      <h2 class="slide-title">Progettazione del database: schema ER.</h2>
-      <p class="slide-sub">Sette tabelle relazionali su PostgreSQL 17, gestite tramite migrazioni Alembic.</p>
-    </div>
-
-    <div class="content">
-      <div class="diagram-frame" style="flex:1;padding:10px 14px">
-        <svg id="svg-er" viewBox="0 -6 1470 486" preserveAspectRatio="xMidYMid meet"></svg>
-      </div>
-
-      <div class="er-notes">
-        <div class="er-pill-card">
-          <b>UNIQUE(course_id, code_index)</b>
-          <span>Impedisce a livello SQL che due persone nello stesso corso ricevano lo stesso codice a 16 bit.</span>
-        </div>
-        <div class="er-pill-card">
-          <b>enrollments.removed_at</b>
-          <span>La rimozione logica blocca subito lo streaming ma conserva il codice per indagini future.</span>
-        </div>
-        <div class="er-pill-card">
-          <b>video_views · PK composta</b>
-          <span>Inserita con <span class="mono">ON CONFLICT DO NOTHING</span> al primo stream: limita i sospetti ai reali spettatori.</span>
-        </div>
-        <div class="er-pill-card">
-          <b>JSONB + 11 migrazioni</b>
-          <span>Colonne strutturate <span class="mono">segments</span>, <span class="mono">report</span>, <span class="mono">verdict</span> e <span class="mono">timings</span> gestite con Alembic.</span>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <footer class="slide-foot">
-    <div class="takeaway">
-      <span class="takeaway-dot"></span>
-      <span>La correttezza forense nasce dal modello dati: codici univoci permanenti, soft-delete e candidati filtrati per visualizzazione effettiva.</span>
-    </div>
-    <div class="wm-ribbon"></div>
-  </footer>
-</section>
-
-<!-- ======================================================================
-     SLIDE 13 · LIMITI ATTUALI
-     ====================================================================== -->
-<section class="slide" data-tag="Limiti Attuali" data-title="Limiti attuali del sistema">
-  <header class="slide-head">
-    <div class="slide-tag">
-      <span class="slide-num">13</span>
-      <span>Limiti Attuali</span>
-    </div>
-    <div class="brand-mini">
-      <svg width="20" height="20" style="color:var(--indigo)"><use href="#vanta-logo"/></svg>
-      <span>vanta</span><span class="learn">learn</span>
-    </div>
-  </header>
-
-  <div class="slide-body">
-    <div class="title-row" style="margin-bottom:26px">
-      <h2 class="slide-title">Limiti attuali del sistema.</h2>
-      <p class="slide-sub">Compromessi noti e misurati delle scelte progettuali su codici, durata dei segmenti e storage.</p>
-    </div>
-
-    <div class="content" style="justify-content:center">
-      <div style="background:#ffffff;border:1px solid var(--border-strong);border-radius:16px;overflow:hidden;box-shadow:0 12px 32px rgba(15,23,42,0.045)">
-        <!-- Intestazione pulita -->
-        <div style="display:grid;grid-template-columns:220px 260px 1fr;gap:28px;padding:15px 32px;background:var(--surface-subtle);border-bottom:1px solid var(--border);font-family:var(--mono);font-size:11.5px;font-weight:700;color:var(--faint);letter-spacing:0.08em">
-          <span>AMBITO</span>
-          <span>VINCOLO MISURATO</span>
-          <span>CAUSA E COMPROMESSO</span>
-        </div>
-
-        <!-- Riga 1 -->
-        <div style="display:grid;grid-template-columns:220px 260px 1fr;gap:28px;align-items:center;padding:24px 32px;border-bottom:1px solid var(--border)">
-          <div style="display:flex;align-items:center;gap:12px">
-            <span style="width:9px;height:9px;border-radius:50%;background:var(--amber);flex-shrink:0"></span>
-            <span style="font-size:15.5px;font-weight:700;color:var(--ink)">Capienza corso</span>
-          </div>
-          <div>
-            <span class="mono" style="display:inline-block;padding:5px 12px;border-radius:8px;background:var(--amber-soft);border:1px solid var(--amber-border);font-size:13.5px;font-weight:700;color:#92400e">max 127 utenti</span>
-          </div>
-          <div style="font-size:15px;color:var(--ink-2);line-height:1.45">
-            I codici a 16 bit con distanza minima <span class="code-chip">d ≥ 6</span> limitano il totale degli iscritti per corso (studenti e staff).
-          </div>
-        </div>
-
-        <!-- Riga 2 -->
-        <div style="display:grid;grid-template-columns:220px 260px 1fr;gap:28px;align-items:center;padding:24px 32px;border-bottom:1px solid var(--border)">
-          <div style="display:flex;align-items:center;gap:12px">
-            <span style="width:9px;height:9px;border-radius:50%;background:var(--amber);flex-shrink:0"></span>
-            <span style="font-size:15.5px;font-weight:700;color:var(--ink)">Durata del leak</span>
-          </div>
-          <div>
-            <span class="mono" style="display:inline-block;padding:5px 12px;border-radius:8px;background:var(--amber-soft);border:1px solid var(--amber-border);font-size:13.5px;font-weight:700;color:#92400e">minimo ~32 s</span>
-          </div>
-          <div style="font-size:15px;color:var(--ink-2);line-height:1.45">
-            Un ciclo completo richiede 16 segmenti da 2 s: spezzoni più brevi portano spesso all'esito conservativo <span class="code-chip">INCONCLUSIVE</span>.
-          </div>
-        </div>
-
-        <!-- Riga 3 -->
-        <div style="display:grid;grid-template-columns:220px 260px 1fr;gap:28px;align-items:center;padding:24px 32px;border-bottom:1px solid var(--border)">
-          <div style="display:flex;align-items:center;gap:12px">
-            <span style="width:9px;height:9px;border-radius:50%;background:var(--indigo);flex-shrink:0"></span>
-            <span style="font-size:15.5px;font-weight:700;color:var(--ink)">Ripresa esterna</span>
-          </div>
-          <div>
-            <span class="mono" style="display:inline-block;padding:5px 12px;border-radius:8px;background:var(--indigo-soft);border:1px solid var(--indigo-border);font-size:13.5px;font-weight:700;color:var(--indigo)">solo sigillo visibile</span>
-          </div>
-          <div style="font-size:15px;color:var(--ink-2);line-height:1.45">
-            La ripresa dello schermo con smartphone degrada il watermark invisibile: resta solo il codice visibile mostrato nel player.
-          </div>
-        </div>
-
-        <!-- Riga 4 -->
-        <div style="display:grid;grid-template-columns:220px 260px 1fr;gap:28px;align-items:center;padding:24px 32px">
-          <div style="display:flex;align-items:center;gap:12px">
-            <span style="width:9px;height:9px;border-radius:50%;background:var(--muted);flex-shrink:0"></span>
-            <span style="font-size:15.5px;font-weight:700;color:var(--ink)">Collusione e video</span>
-          </div>
-          <div>
-            <span class="mono" style="display:inline-block;padding:5px 12px;border-radius:8px;background:var(--surface-subtle);border:1px solid var(--border-strong);font-size:13.5px;font-weight:700;color:var(--ink-2)">720p · spazio 2×</span>
-          </div>
-          <div style="font-size:15px;color:var(--ink-2);line-height:1.45">
-            Nessuna difesa contro utenti che combinano i propri segmenti; unica risoluzione 720p, spazio doppio su S3 e limite 1 GB.
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <footer class="slide-foot">
-    <div class="takeaway">
-      <span class="takeaway-dot"></span>
-      <span>I limiti attuali sono noti e misurati: in caso di segnale insufficiente il sistema preferisce restituire INCONCLUSIVE.</span>
-    </div>
-    <div class="wm-ribbon"></div>
-  </footer>
-</section>
-
-<!-- ======================================================================
-     SLIDE 14 · CONCLUSIONE & DEMO LIVE (Obsidian scuro)
+     SLIDE 10 · CONCLUSIONE & DEMO LIVE (Obsidian scuro)
      ====================================================================== -->
 <section class="slide dark" data-tag="Conclusione" data-title="Conclusione, repository GitHub e demo live">
   <header class="slide-head">
     <div class="slide-tag">
-      <span class="slide-num">14</span>
+      <span class="slide-num">10</span>
       <span>Conclusione · Demo Live</span>
     </div>
     <div class="brand-mini">
@@ -1158,11 +868,17 @@
 <!-- Controlli interattivi (nascosti automaticamente in stampa PDF) -->
 <nav class="nav-hud no-print" aria-label="Controlli slide">
   <button type="button" id="btn-prev" title="Precedente (←)">←</button>
-  <span id="hud-num" class="tnum" style="padding:0 6px;color:#fff;font-weight:700">01 / 16</span>
+  <span id="hud-num" class="tnum" style="padding:0 6px;color:#fff;font-weight:700">01 / 10</span>
   <button type="button" id="btn-next" title="Successiva (→)">→</button>
   <button type="button" id="btn-grid" title="Panoramica slide (G)">Griglia</button>
   <button type="button" id="btn-fs" title="Schermo intero (F)">FS</button>
   <button type="button" id="btn-print" title="Stampa / Esporta PDF">PDF</button>
+  <span class="hud-sep" aria-hidden="true"></span>
+  <button type="button" id="btn-timer" class="hud-timer tnum" title="Cronometro: avvia / pausa (T)">
+    <span class="hud-timer-dot" aria-hidden="true"></span>
+    <span id="hud-timer-val">00:00</span>
+  </button>
+  <button type="button" id="btn-timer-reset" title="Azzera cronometro (R)">↺</button>
 </nav>
 
 <!-- Modale panoramica slide (Premi G) -->
