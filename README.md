@@ -25,15 +25,15 @@ Vanta Learn distribuisce lezioni in streaming HLS in cui ogni spettatore riceve 
 
 ## Stack tecnologico
 
-| Livello | Tecnologie |
-|---|---|
-| **Frontend** | React 19, TypeScript 7, Vite 8, React Router 8, Tailwind CSS 4, shadcn/ui, hls.js, nginx |
-| **Backend API** | Python 3.12, FastAPI, SQLAlchemy 2 (async) + asyncpg, Alembic, PyJWT, bcrypt, aio-pika, boto3, NumPy |
-| **Elaborazione video** | Modal (GPU NVIDIA T4), Meta VideoSeal e AudioSeal, PyTorch, FFmpeg (H.264 / AAC, HLS MPEG-TS) |
-| **Dati e messaggistica** | PostgreSQL 17, RabbitMQ 4 (code quorum, dead-letter exchange), SeaweedFS (API S3) |
-| **Infrastruttura** | Docker Compose, Caddy (TLS sul VPS) |
-| **Osservabilità** | Grafana 13, Loki, Alloy |
-| **Qualità** | pytest, Ruff, Oxlint, uv |
+| Livello                  | Tecnologie                                                                                           |
+| ------------------------ | ---------------------------------------------------------------------------------------------------- |
+| **Frontend**             | React 19, TypeScript 7, Vite 8, React Router 8, Tailwind CSS 4, shadcn/ui, hls.js, nginx             |
+| **Backend API**          | Python 3.12, FastAPI, SQLAlchemy 2 (async) + asyncpg, Alembic, PyJWT, bcrypt, aio-pika, boto3, NumPy |
+| **Elaborazione video**   | Modal (GPU NVIDIA T4), Meta VideoSeal e AudioSeal, PyTorch, FFmpeg (H.264 / AAC, HLS MPEG-TS)        |
+| **Dati e messaggistica** | PostgreSQL 17, RabbitMQ 4 (code quorum, dead-letter exchange), SeaweedFS (API S3)                    |
+| **Infrastruttura**       | Docker Compose, Caddy (TLS sul VPS)                                                                  |
+| **Osservabilità**        | Grafana 13, Loki, Alloy                                                                              |
+| **Qualità**              | pytest, Ruff, Oxlint, uv                                                                             |
 
 ## Architettura
 
@@ -100,28 +100,28 @@ start.cmd deploy
 
 Modal deve raggiungere il bucket da Internet, quindi API e Modal puntano allo stesso storage sul VPS (configurazione in [infra/vps/](infra/vps/)).
 
-| Servizio | Endpoint |
-|---|---|
-| Applicazione web | http://localhost:5173 |
-| API / Swagger UI | http://localhost:3001/docs |
-| Grafana | http://localhost:3000 |
-| RabbitMQ Management | http://localhost:15672 |
-| pgAdmin | http://localhost:5050 |
+| Servizio            | Endpoint                   |
+| ------------------- | -------------------------- |
+| Applicazione web    | http://localhost:5173      |
+| API / Swagger UI    | http://localhost:3001/docs |
+| Grafana             | http://localhost:3000      |
+| RabbitMQ Management | http://localhost:15672     |
+| pgAdmin             | http://localhost:5050      |
 
 **Account di sviluppo** (solo locale, password `password`): `admin@vanta.local`, `teacher@vanta.local`, `student1@vanta.local`, `student2@vanta.local`.
 
 ## Comandi principali
 
-| Comando | Descrizione |
-|---|---|
-| `docker compose up -d --build` | Avvio con rebuild incrementale |
-| `docker compose logs -f api ingest forensic` | Log applicativi |
-| `docker compose down` | Arresto (i volumi persistono) |
-| `uv run pytest` (in `services/api`) | Test RBAC e della logica di watermark |
-| `uv run ruff check .` (in `services/api`) | Lint backend |
-| `npx tsc -b` / `npm run lint` (in `web`) | Type check e lint frontend |
-| `npm run dev` (in `web`) | Frontend con hot reload (dopo `docker compose stop web`) |
-| `.\scripts\record-leak.ps1` | Simula una registrazione trapelata da analizzare |
+| Comando                                      | Descrizione                                              |
+| -------------------------------------------- | -------------------------------------------------------- |
+| `docker compose up -d --build`               | Avvio con rebuild incrementale                           |
+| `docker compose logs -f api ingest forensic` | Log applicativi                                          |
+| `docker compose down`                        | Arresto (i volumi persistono)                            |
+| `uv run pytest` (in `services/api`)          | Test RBAC e della logica di watermark                    |
+| `uv run ruff check .` (in `services/api`)    | Lint backend                                             |
+| `npx tsc -b` / `npm run lint` (in `web`)     | Type check e lint frontend                               |
+| `npm run dev` (in `web`)                     | Frontend con hot reload (dopo `docker compose stop web`) |
+| `.\scripts\record-leak.ps1`                  | Simula una registrazione trapelata da analizzare         |
 
 ## Limitazioni
 
@@ -133,3 +133,14 @@ Limiti intrinseci del sistema, che derivano dalle scelte sullo schema del waterm
 - **Codice visibile rimovibile**: è disegnato dal browser, quindi chi controlla il browser può disattivarlo; la manomissione viene però rilevata e registrata.
 - **Collusione**: lo schema non è progettato contro più account che combinano i propri segmenti. Il codice risultante è un misto, e l'attribuzione non è garantita.
 - **Formato**: una sola qualità (720p, senza bitrate adattivo) e video caricati fino a 1 GB. Ogni segmento è salvato in due varianti, quindi lo spazio occupato è doppio.
+
+## Dichiarazione sull'uso dell'IA
+
+Si dichiara che per la realizzazione del presente progetto software ci si è avvalsi dell'ausilio dei seguenti strumenti di Intelligenza Artificiale Generativa:
+
+- **Claude Opus**: utilizzato per il supporto alla scrittura e al refactoring del codice e definizione dell'architettura dell'applicazione.
+- **Gemini 4 Neon**: utilizzato come supporto per attività di brainstorming architetturale e per la generazione del design e la realizzazione della presentazione del progetto.
+
+L'architettura del software, la logica di business e l'idea progettuale del sistema di watermarking forense A/B con playlist HLS condivisa rimangono interamente frutto dell'elaborazione originale dell'autore.
+
+L'autore dichiara di aver effettuato personalmente la verifica funzionale e di sicurezza del codice generato, assumendosi la piena e personale responsabilità del progetto presentato.
