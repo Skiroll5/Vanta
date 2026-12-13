@@ -17,21 +17,19 @@
 
   let current = 0
 
-  // ---------- 1. Inject 16-bit Watermark Progress Ribbon into every slide footer ----------
+  // ---------- 1. Inject A/B Watermark Progress Ribbon (1 bit per slide, 1:1) ----------
   slides.forEach((slide, idx) => {
     const ribbon = slide.querySelector('.wm-ribbon')
     if (!ribbon) return
 
-    const bits = DECK_CODE.length
-    const activeBit = Math.min(bits - 1, Math.floor((idx * bits) / Math.max(1, total)))
     let html = ''
-    for (let i = 0; i < bits; i++) {
-      const bit = DECK_CODE[i]
+    for (let i = 0; i < total; i++) {
+      const bit = DECK_CODE[i % DECK_CODE.length]
       const cls = ['wm-bit']
       if (bit === 'B') cls.push('is-b')
-      if (i < activeBit) cls.push('past')
-      if (i === activeBit) cls.push('now')
-      html += `<span class="${cls.join(' ')}" title="Bit ${i} (${bit})">${bit}</span>`
+      if (i < idx) cls.push('past')
+      if (i === idx) cls.push('now')
+      html += `<span class="${cls.join(' ')}" title="Slide ${i + 1} (${bit})">${bit}</span>`
     }
     html += `<span class="wm-counter">${String(idx + 1).padStart(2, '0')} / ${String(total).padStart(2, '0')}</span>`
     ribbon.innerHTML = html
